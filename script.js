@@ -1,3 +1,43 @@
+const CLIENT_ID_COOKIE_NAME = 'science_club_client_id';
+
+function getCookieValue(name) {
+  const prefix = name + '=';
+  const parts = document.cookie.split(';');
+  for (let i = 0; i < parts.length; i++) {
+    const item = parts[i].trim();
+    if (item.startsWith(prefix)) {
+      return decodeURIComponent(item.substring(prefix.length));
+    }
+  }
+  return '';
+}
+
+function generateRandomAlphanumeric(length = 24) {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  const bytes = new Uint8Array(length);
+  if (window.crypto && window.crypto.getRandomValues) {
+    window.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  let result = '';
+  for (let i = 0; i < length; i++) {
+    result += chars[bytes[i] % chars.length];
+  }
+  return result;
+}
+
+function getOrCreateClientId() {
+  let clientId = getCookieValue(CLIENT_ID_COOKIE_NAME);
+  if (!clientId || !/^[A-Za-z0-9]{16,64}$/.test(clientId)) {
+    clientId = generateRandomAlphanumeric(24);
+    document.cookie = `${CLIENT_ID_COOKIE_NAME}=${encodeURIComponent(clientId)}; max-age=315360000; path=/; SameSite=Lax`;
+  }
+  return clientId;
+}
+
 const VAPID_PUBLIC_KEY = 'BI1i052G5oa0vkOIyKBk0OMuTiaF7DSascM_n6IHFcp8L5lsijU8LvvuRE1OkfzI6KRrpIB6YtPKjSPI48WilzQ';
 
 function urlBase64ToUint8Array(base64String) {
@@ -679,8 +719,39 @@ document.addEventListener('DOMContentLoaded', function() {
     }
   }
 
+  let isChatBanned = false;
+
+  async function checkChatBanStatus() {
+    try {
+      const clientId = getOrCreateClientId();
+      const res = await fetchGasApi({
+        url: `${GAS_WEB_APP_URL}?action=checkBanStatus&client_id=${encodeURIComponent(clientId)}`
+      });
+      if (res && res.banned) {
+        isChatBanned = true;
+        if (chatTextInput) {
+          chatTextInput.disabled = true;
+          chatTextInput.value = '';
+          chatTextInput.placeholder = 'この端末はチャットへの投稿が制限されています';
+        }
+        if (chatSendBtn) chatSendBtn.disabled = true;
+      } else {
+        isChatBanned = false;
+        if (chatTextInput) {
+          chatTextInput.disabled = false;
+          chatTextInput.placeholder = 'メッセージを入力... (Shift+Enterで改行)';
+        }
+        if (chatSendBtn) chatSendBtn.disabled = false;
+      }
+    } catch (e) {
+      console.warn('BANステータス確認エラー:', e);
+    }
+  }
+
   function openChatModal() {
+    getOrCreateClientId();
     if (chatModalOverlay) chatModalOverlay.style.display = 'flex';
+    checkChatBanStatus();
     loadChatMessages(true);
     syncCacheToLatest();
     if (!chatInterval) {
@@ -708,6 +779,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
   async function sendChatMessage() {
     if (!chatNameInput || !chatTextInput || !chatSendBtn) return;
+    if (isChatBanned) {
+      alert('この端末はチャットへの投稿が制限されています。');
+      return;
+    }
+
     const name = chatNameInput.value.trim() || '名無し';
     let message = chatTextInput.value.trim();
 
@@ -717,6 +793,7 @@ document.addEventListener('DOMContentLoaded', function() {
       message = filterChatText(message);
     }
 
+    const clientId = getOrCreateClientId();
     localStorage.setItem('science_club_chat_name', name);
     if ('Notification' in window && Notification.permission === 'granted') {
       registerPushSubscription(false);
@@ -730,7 +807,8 @@ document.addEventListener('DOMContentLoaded', function() {
         body: {
           action: 'insertChat',
           name: name,
-          message: message
+          message: message,
+          client_id: clientId
         }
       });
 
@@ -738,11 +816,18 @@ document.addEventListener('DOMContentLoaded', function() {
       await loadChatMessages(true);
       syncCacheToLatest();
     } catch (err) {
-      alert('メッセージの送信に失敗しました');
+      if (err && err.message && err.message.includes('制限')) {
+        isChatBanned = true;
+        chatTextInput.placeholder = 'この端末はチャットへの投稿が制限されています';
+      } else {
+        alert('メッセージの送信に失敗しました');
+      }
     } finally {
-      chatTextInput.disabled = false;
-      chatSendBtn.disabled = false;
-      chatTextInput.focus();
+      if (!isChatBanned) {
+        chatTextInput.disabled = false;
+        chatSendBtn.disabled = false;
+        chatTextInput.focus();
+      }
     }
   }
 
