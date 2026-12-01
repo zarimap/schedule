@@ -191,12 +191,26 @@ function formatEvents(data) {
       isAllDay = !event.start || !event.start.includes('T');
     }
 
+    let safeEnd = event.end || null;
+    if (!isAllDay && event.start && safeEnd) {
+      const startMs = new Date(event.start).getTime();
+      const endMs = new Date(safeEnd).getTime();
+      if (!isNaN(startMs) && !isNaN(endMs) && endMs < startMs) {
+        const startDatePart = String(event.start).substring(0, 10);
+        const endTimePart = String(safeEnd).includes('T') ? String(safeEnd).split('T')[1] : '23:59:00+09:00';
+        safeEnd = `${startDatePart}T${endTimePart}`;
+      }
+    }
+
     return {
       id: event.id,
       title: event.title,
       start: event.start,
-      end: event.end || null,
-      allDay: isAllDay
+      end: safeEnd,
+      allDay: isAllDay,
+      extendedProps: {
+        rawEnd: event.end || null
+      }
     };
   });
 }
@@ -1021,7 +1035,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
   if (eventStartDate && eventEndDate) {
     eventStartDate.addEventListener('change', function() {
-      if (!eventEndDate.value) {
+      if (!eventEndDate.value || eventEndDate.value < this.value) {
         eventEndDate.value = this.value;
       }
     });
@@ -1060,7 +1074,8 @@ document.addEventListener('DOMContentLoaded', function() {
       let timeText = '';
       if (!arg.event.allDay && arg.event.start) {
         const startStr = formatTimeString(arg.event.start);
-        const endStr = formatTimeString(arg.event.end);
+        const endVal = arg.event.end || (arg.event.extendedProps && arg.event.extendedProps.rawEnd);
+        const endStr = formatTimeString(endVal);
         if (startStr && endStr) {
           timeText = `${startStr}〜${endStr} `;
         } else if (startStr) {
@@ -1117,7 +1132,8 @@ document.addEventListener('DOMContentLoaded', function() {
             let timeText = '';
             if (!arg.event.allDay && arg.event.start) {
               const startStr = formatTimeString(arg.event.start);
-              const endStr = formatTimeString(arg.event.end);
+              const endVal = arg.event.end || (arg.event.extendedProps && arg.event.extendedProps.rawEnd);
+              const endStr = formatTimeString(endVal);
               if (startStr && endStr) {
                 timeText = `${startStr}〜${endStr} `;
               } else if (startStr) {
@@ -1212,7 +1228,10 @@ document.addEventListener('DOMContentLoaded', function() {
     addBtn.addEventListener('click', async function() {
       var title = eventTitleInput ? eventTitleInput.value.trim() : '';
       var startDate = eventStartDate ? eventStartDate.value : '';
-      var endDate = eventEndDate ? eventEndDate.value || startDate : '';
+      var endDate = eventEndDate ? eventEndDate.value || startDate : startDate;
+      if (endDate < startDate) {
+        endDate = startDate;
+      }
       var isAllDay = allDayCheck ? allDayCheck.checked : true;
       var startTime = eventStartTime ? eventStartTime.value : '';
       var endTime = eventEndTime ? eventEndTime.value : '';
