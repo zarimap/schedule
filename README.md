@@ -5,7 +5,7 @@
 <!-- AUTO-UPDATE:START -->
 - 修正 (zarimap-owner)
 - docs: update README with recent commits [skip ci] (zarimap-owner)
-- 更新 (zarimap-owner)
+- 修正 (zarimap-owner)
 - docs: update README with recent commits [skip ci] (zarimap-owner)
-- Update style.css (zarimap-owner)
+- 更新 (zarimap-owner)
 <!-- AUTO-UPDATE:END -->
