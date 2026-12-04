@@ -1,41 +1,22 @@
-const CLIENT_ID_COOKIE_NAME = 'science_club_client_id';
+const AUTH_DOMAIN = '@jhs.edu.iwate-u.ac.jp';
+const AUTH_EMAIL_KEY = 'science_club_auth_email';
+const AUTH_PASS_KEY = 'science_club_auth_pass';
 
-function getCookieValue(name) {
-  const prefix = name + '=';
-  const parts = document.cookie.split(';');
-  for (let i = 0; i < parts.length; i++) {
-    const item = parts[i].trim();
-    if (item.startsWith(prefix)) {
-      return decodeURIComponent(item.substring(prefix.length));
-    }
-  }
-  return '';
+function getAuthSession() {
+  const email = (localStorage.getItem(AUTH_EMAIL_KEY) || '').trim();
+  const password = localStorage.getItem(AUTH_PASS_KEY) || '';
+  if (!email || !password) return null;
+  return { email, password };
 }
 
-function generateRandomAlphanumeric(length = 24) {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-  const bytes = new Uint8Array(length);
-  if (window.crypto && window.crypto.getRandomValues) {
-    window.crypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < length; i++) {
-      bytes[i] = Math.floor(Math.random() * 256);
-    }
-  }
-  let result = '';
-  for (let i = 0; i < length; i++) {
-    result += chars[bytes[i] % chars.length];
-  }
-  return result;
+function setAuthSession(email, password) {
+  localStorage.setItem(AUTH_EMAIL_KEY, email);
+  localStorage.setItem(AUTH_PASS_KEY, password);
 }
 
-function getOrCreateClientId() {
-  let clientId = getCookieValue(CLIENT_ID_COOKIE_NAME);
-  if (!clientId || !/^[A-Za-z0-9]{16,64}$/.test(clientId)) {
-    clientId = generateRandomAlphanumeric(24);
-    document.cookie = `${CLIENT_ID_COOKIE_NAME}=${encodeURIComponent(clientId)}; max-age=315360000; path=/; SameSite=Lax`;
-  }
-  return clientId;
+function clearAuthSession() {
+  localStorage.removeItem(AUTH_EMAIL_KEY);
+  localStorage.removeItem(AUTH_PASS_KEY);
 }
 
 const VAPID_PUBLIC_KEY = 'BI1i052G5oa0vkOIyKBk0OMuTiaF7DSascM_n6IHFcp8L5lsijU8LvvuRE1OkfzI6KRrpIB6YtPKjSPI48WilzQ';
@@ -467,33 +448,162 @@ document.addEventListener('DOMContentLoaded', function() {
     registerPushSubscription(false);
   }
 
+  // --- 🔐 認証UI・タブ状態更新 ---
+  const authNavTab = document.getElementById('authNavTab');
+  const authNavIcon = document.getElementById('authNavIcon');
+  const authNavLabel = document.getElementById('authNavLabel');
+  const authEmailLocal = document.getElementById('authEmailLocal');
+  const authPassword = document.getElementById('authPassword');
+  const modeLoginBtn = document.getElementById('modeLoginBtn');
+  const modeRegisterBtn = document.getElementById('modeRegisterBtn');
+  const authSubmitBtn = document.getElementById('authSubmitBtn');
+  const authStatusMessage = document.getElementById('authStatusMessage');
+  const authPaneTitle = document.getElementById('authPaneTitle');
+  let authMode = 'login';
+
+  const ICON_LOGIN_SVG = `
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5"/>
+      <polyline points="14 7 9 12 14 17"/>
+      <line x1="9" y1="12" x2="21" y2="12"/>
+    </svg>`;
+  const ICON_LOGOUT_SVG = `
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5"/>
+      <polyline points="16 7 21 12 16 17"/>
+      <line x1="9" y1="12" x2="21" y2="12"/>
+    </svg>`;
+
+  function updateAuthNavUI() {
+    const session = getAuthSession();
+    if (!authNavTab || !authNavIcon || !authNavLabel) return;
+    if (session) {
+      authNavIcon.innerHTML = ICON_LOGOUT_SVG;
+      authNavLabel.textContent = 'ログアウト';
+      authNavTab.title = `ログアウト (${session.email})`;
+    } else {
+      authNavIcon.innerHTML = ICON_LOGIN_SVG;
+      authNavLabel.textContent = 'ログイン';
+      authNavTab.title = 'ログイン';
+    }
+  }
+
+  function setAuthMode(mode) {
+    authMode = mode;
+    if (modeLoginBtn) modeLoginBtn.classList.toggle('active', mode === 'login');
+    if (modeRegisterBtn) modeRegisterBtn.classList.toggle('active', mode === 'register');
+    if (authSubmitBtn) authSubmitBtn.textContent = mode === 'login' ? 'ログインする' : '新規登録する';
+    if (authPaneTitle) authPaneTitle.textContent = mode === 'login' ? '🔐 ログイン' : '📝 新規登録';
+    if (authStatusMessage) {
+      authStatusMessage.textContent = '';
+      authStatusMessage.className = 'auth-status-message';
+    }
+  }
+
+  if (modeLoginBtn) modeLoginBtn.addEventListener('click', () => setAuthMode('login'));
+  if (modeRegisterBtn) modeRegisterBtn.addEventListener('click', () => setAuthMode('register'));
+
   // --- 🧭 タブ切り替えロジック ---
   const navTabs = document.querySelectorAll('.nav-tab');
   const tabPanes = document.querySelectorAll('.tab-pane');
 
+  function activateTab(targetId) {
+    navTabs.forEach(t => {
+      t.classList.toggle('active', t.getAttribute('data-target') === targetId);
+    });
+    tabPanes.forEach(pane => {
+      pane.classList.toggle('active', pane.id === targetId);
+    });
+    if (targetId === 'weather-pane') {
+      loadWeatherData();
+    }
+    if (targetId === 'home-pane' && window.calendar) {
+      setTimeout(() => window.calendar.updateSize(), 50);
+    }
+  }
+
   navTabs.forEach(tab => {
     tab.addEventListener('click', (e) => {
-      const targetId = tab.getAttribute('data-target');
-
-      navTabs.forEach(t => t.classList.remove('active'));
-      tab.classList.add('active');
-
-      tabPanes.forEach(pane => {
-        pane.classList.remove('active');
-        if (pane.id === targetId) {
-          pane.classList.add('active');
+      if (tab.id === 'authNavTab' && getAuthSession()) {
+        if (confirm('ログアウトしますか？')) {
+          clearAuthSession();
+          updateAuthNavUI();
+          if (typeof updateChatPermissionUI === 'function') {
+            updateChatPermissionUI();
+          }
+          const loginPane = document.getElementById('login-pane');
+          if (loginPane && loginPane.classList.contains('active')) {
+            activateTab('home-pane');
+          }
         }
-      });
-
-      if (targetId === 'weather-pane') {
-        loadWeatherData();
+        return;
       }
 
-      if (targetId === 'home-pane' && window.calendar) {
-        setTimeout(() => window.calendar.updateSize(), 50);
-      }
+      const targetId = tab.getAttribute('data-target');
+      activateTab(targetId);
     });
   });
+
+  if (authSubmitBtn) {
+    authSubmitBtn.addEventListener('click', async () => {
+      const localPart = authEmailLocal ? authEmailLocal.value.trim().toLowerCase() : '';
+      const password = authPassword ? authPassword.value : '';
+
+      if (!localPart || !password) {
+        if (authStatusMessage) {
+          authStatusMessage.textContent = 'メールアドレスとパスワードを入力してください。';
+          authStatusMessage.className = 'auth-status-message is-error';
+        }
+        return;
+      }
+      if (localPart.includes('@')) {
+        if (authStatusMessage) {
+          authStatusMessage.textContent = '@より前の部分のみ入力してください。';
+          authStatusMessage.className = 'auth-status-message is-error';
+        }
+        return;
+      }
+
+      const fullEmail = `${localPart}${AUTH_DOMAIN}`;
+      showLoading(authMode === 'login' ? 'ログイン中…' : '登録中…');
+      try {
+        const res = await fetchGasApi({
+          method: 'POST',
+          body: {
+            action: authMode === 'login' ? 'login' : 'register',
+            email: fullEmail,
+            password: password
+          }
+        });
+
+        if (res && res.success) {
+          setAuthSession(fullEmail, password);
+          updateAuthNavUI();
+          if (authPassword) authPassword.value = '';
+          if (typeof updateChatPermissionUI === 'function') {
+            await updateChatPermissionUI();
+          }
+          const banNote = res.is_banned === 'n'
+            ? ''
+            : '（現在チャット投稿は制限中: is_banned=y）';
+          if (authStatusMessage) {
+            authStatusMessage.textContent = `${authMode === 'login' ? 'ログイン' : '新規登録'}しました！${banNote}`;
+            authStatusMessage.className = 'auth-status-message is-success';
+          }
+          activateTab('home-pane');
+        }
+      } catch (err) {
+        if (authStatusMessage) {
+          authStatusMessage.textContent = err.message || '処理に失敗しました。';
+          authStatusMessage.className = 'auth-status-message is-error';
+        }
+      } finally {
+        hideLoading();
+      }
+    });
+  }
+
+  updateAuthNavUI();
 
   const weatherCitySelect = document.getElementById('weatherCitySelect');
   if (weatherCitySelect) {
@@ -735,18 +845,29 @@ document.addEventListener('DOMContentLoaded', function() {
 
   let isChatBanned = false;
 
-  async function checkChatBanStatus() {
+  async function updateChatPermissionUI() {
+    const session = getAuthSession();
+    if (!session) {
+      isChatBanned = true;
+      if (chatTextInput) {
+        chatTextInput.disabled = true;
+        chatTextInput.value = '';
+        chatTextInput.placeholder = 'チャットを投稿するにはログインが必要です（閲覧のみ可能）';
+      }
+      if (chatSendBtn) chatSendBtn.disabled = true;
+      return;
+    }
+
     try {
-      const clientId = getOrCreateClientId();
       const res = await fetchGasApi({
-        url: `${GAS_WEB_APP_URL}?action=checkBanStatus&client_id=${encodeURIComponent(clientId)}`
+        url: `${GAS_WEB_APP_URL}?action=checkUserBanStatus&email=${encodeURIComponent(session.email)}`
       });
-      if (res && res.banned) {
+      if (res && res.is_banned !== 'n') {
         isChatBanned = true;
         if (chatTextInput) {
           chatTextInput.disabled = true;
           chatTextInput.value = '';
-          chatTextInput.placeholder = 'この端末はチャットへの投稿が制限されています';
+          chatTextInput.placeholder = 'このアカウントはチャットへの投稿が制限されています';
         }
         if (chatSendBtn) chatSendBtn.disabled = true;
       } else {
@@ -763,9 +884,8 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   function openChatModal() {
-    getOrCreateClientId();
     if (chatModalOverlay) chatModalOverlay.style.display = 'flex';
-    checkChatBanStatus();
+    updateChatPermissionUI();
     loadChatMessages(true);
     syncCacheToLatest();
     if (!chatInterval) {
@@ -793,8 +913,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
   async function sendChatMessage() {
     if (!chatNameInput || !chatTextInput || !chatSendBtn) return;
+    const session = getAuthSession();
+    if (!session) {
+      alert('チャットを投稿するにはログインが必要です。');
+      return;
+    }
     if (isChatBanned) {
-      alert('この端末はチャットへの投稿が制限されています。');
+      alert('このアカウントはチャットへの投稿が制限されています。');
       return;
     }
 
@@ -807,7 +932,6 @@ document.addEventListener('DOMContentLoaded', function() {
       message = filterChatText(message);
     }
 
-    const clientId = getOrCreateClientId();
     localStorage.setItem('science_club_chat_name', name);
     if ('Notification' in window && Notification.permission === 'granted') {
       registerPushSubscription(false);
@@ -822,7 +946,8 @@ document.addEventListener('DOMContentLoaded', function() {
           action: 'insertChat',
           name: name,
           message: message,
-          client_id: clientId
+          email: session.email,
+          password: session.password
         }
       });
 
@@ -830,9 +955,9 @@ document.addEventListener('DOMContentLoaded', function() {
       await loadChatMessages(true);
       syncCacheToLatest();
     } catch (err) {
-      if (err && err.message && err.message.includes('制限')) {
+      if (err && err.message && (err.message.includes('制限') || err.message.includes('ログイン'))) {
         isChatBanned = true;
-        chatTextInput.placeholder = 'この端末はチャットへの投稿が制限されています';
+        chatTextInput.placeholder = err.message;
       } else {
         alert('メッセージの送信に失敗しました');
       }

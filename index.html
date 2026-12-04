@@ -17,7 +17,7 @@
     <!-- FullCalendar v6 -->
     <script src='https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js'></script>
     <!-- 外部CSS読み込み -->
-    <link rel="stylesheet" href="style.css?v=4">
+    <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 
@@ -61,6 +61,17 @@
             <button class="nav-tab" data-target="info-pane" title="情報">
                 <span class="nav-icon">ℹ️</span>
                 <span class="nav-label">情報</span>
+            </button>
+
+            <button class="nav-tab auth-nav-tab" id="authNavTab" data-target="login-pane" title="ログイン">
+                <span class="nav-icon" id="authNavIcon">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5"/>
+                        <polyline points="14 7 9 12 14 17"/>
+                        <line x1="9" y1="12" x2="21" y2="12"/>
+                    </svg>
+                </span>
+                <span class="nav-label" id="authNavLabel">ログイン</span>
             </button>
         </nav>
 
@@ -237,6 +248,37 @@
                     </div>
                 </div>
             </div>
+
+            <!-- ログイン／新規登録タブ -->
+            <div class="tab-pane" id="login-pane">
+                <div class="container-inner">
+                    <h1 style="margin-bottom: 20px;" id="authPaneTitle">🔐 ログイン</h1>
+                    <div class="form-container" style="max-width: 500px; margin: 0 auto;">
+                        <div class="form-group">
+                            <label for="authEmailLocal">メールアドレス</label>
+                            <div class="email-domain-group">
+                                <input type="text" id="authEmailLocal" class="email-local-input" placeholder="例: taro.yamada" autocomplete="username">
+                                <span class="email-domain-suffix">@jhs.edu.iwate-u.ac.jp</span>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="authPassword">パスワード</label>
+                            <input type="password" id="authPassword" placeholder="パスワードを入力" autocomplete="current-password">
+                        </div>
+
+                        <div class="form-group">
+                            <div class="auth-mode-toggle" role="group" aria-label="ログイン・新規登録の切り替え">
+                                <button type="button" class="auth-mode-btn active" id="modeLoginBtn" data-mode="login">ログイン</button>
+                                <button type="button" class="auth-mode-btn" id="modeRegisterBtn" data-mode="register">新規登録</button>
+                            </div>
+                        </div>
+
+                        <button type="button" class="submit-btn" id="authSubmitBtn">ログインする</button>
+                        <div id="authStatusMessage" class="auth-status-message"></div>
+                    </div>
+                </div>
+            </div>
         </main>
     </div>
 
@@ -316,6 +358,6 @@
     <script src="filter.js"></script>
     <script src="stopwatch.js"></script>
     <script src="todo.js"></script>
-    <script src="script.js?v=4"></script>
+    <script src="script.js?v=5"></script>
 </body>
 </html>
