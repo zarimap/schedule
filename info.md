@@ -5,11 +5,10 @@
 
 <B>2年生文化祭打ち上げについて</B>
 
-当初の予定では<B>12月12日(土)</B>の<B><span style="color: 1e90ff;">10:00～</span></B>からを予定していますが、
+当初の予定では<B>12月12日(土)</B>の<B><span style="color: 1e90ff;">10:00～</span></B>からを予定していますが、  
 
 金矢…10:30～12:00
-
-北田…9:30～11:00
+北田…9:30～11:00  
 
 以上のように予定が入っている方も多いと思います。第一に家庭の予定・日程を優先し、無理せずの参加をよろしくお願いします。
 
@@ -25,6 +24,6 @@
 
 ## credit
 
-| Created by Haruki Ohashi at 2026-10/16
-</br>
+| Created by Haruki Ohashi at 2026-10/16  
+
 | This project is based on [Gfc-science-app](https://retro-tsuki.github.io/Gfc-science-app/) by Hisanori Kanaya
