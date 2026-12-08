@@ -948,3 +948,130 @@ font-weight: bold;
 color: #28a745;
 font-weight: bold;
 }
+/* -------------------------------------------------- /
+/ 🙅‍♀️ 欠席確認タブ ＆ 右クリッククイックメニュー      /
+/ -------------------------------------------------- */
+.absent-clock-card {
+background: #fff;
+padding: 18px 20px;
+border-radius: 12px;
+box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+margin-bottom: 20px;
+text-align: center;
+}
+.absent-clock-display {
+font-size: 2.2rem;
+font-weight: bold;
+color: #222;
+letter-spacing: 0.08em;
+}
+.absent-table-header {
+display: flex;
+justify-content: space-between;
+align-items: center;
+margin-bottom: 12px;
+}
+.absent-table-wrapper {
+width: 100%;
+overflow-x: auto;
+max-height: 320px;
+overflow-y: auto;
+border: 1px solid #e9ecef;
+border-radius: 8px;
+}
+.absent-table {
+width: 100%;
+border-collapse: collapse;
+font-size: 0.95rem;
+background: #fff;
+}
+.absent-table th,
+.absent-table td {
+padding: 10px 12px;
+border-bottom: 1px solid #e9ecef;
+text-align: left;
+vertical-align: middle;
+}
+.absent-table th {
+background-color: #f8f9fa;
+font-weight: bold;
+color: #444;
+position: sticky;
+top: 0;
+z-index: 1;
+}
+.absent-badge {
+display: inline-block;
+padding: 3px 10px;
+border-radius: 12px;
+font-size: 0.85rem;
+font-weight: bold;
+white-space: nowrap;
+}
+.absent-badge.is-present {
+background-color: #d4edda;
+color: #155724;
+}
+.absent-badge.is-absent {
+background-color: #f8d7da;
+color: #721c24;
+}
+.absent-status-toggle {
+display: flex;
+gap: 10px;
+width: 100%;
+}
+.absent-status-btn {
+flex: 1;
+height: 44px;
+border: 1px solid #ced4da;
+border-radius: 8px;
+background-color: #f8f9fa;
+color: #495057;
+font-size: 15px;
+font-weight: bold;
+cursor: pointer;
+transition: background-color 0.2s, color 0.2s, border-color 0.2s;
+}
+.absent-status-btn.active[data-status="出席"] {
+background-color: #d4edda;
+color: #155724;
+border-color: #28a745;
+}
+.absent-status-btn.active[data-status="欠席"] {
+background-color: #f8d7da;
+color: #721c24;
+border-color: #dc3545;
+}
+.absent-context-menu {
+display: none;
+position: fixed;
+z-index: 3000;
+background: #fff;
+border: 1px solid #e0e0e0;
+border-radius: 8px;
+box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+padding: 6px;
+min-width: 130px;
+flex-direction: column;
+gap: 4px;
+}
+.absent-context-item {
+display: flex;
+align-items: center;
+gap: 8px;
+width: 100%;
+padding: 9px 12px;
+border: none;
+background: transparent;
+border-radius: 6px;
+font-size: 0.9rem;
+font-weight: bold;
+color: #333;
+cursor: pointer;
+text-align: left;
+}
+.absent-context-item:hover {
+background-color: #f0f2f5;
+color: #007bff;
+}

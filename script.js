@@ -517,6 +517,9 @@ document.addEventListener('DOMContentLoaded', function() {
     if (targetId === 'weather-pane') {
       loadWeatherData();
     }
+    if (targetId === 'absent-pane') {
+      loadAbsentList();
+    }
     if (targetId === 'home-pane' && window.calendar) {
       setTimeout(() => window.calendar.updateSize(), 50);
     }
@@ -609,6 +612,194 @@ document.addEventListener('DOMContentLoaded', function() {
   if (weatherCitySelect) {
     weatherCitySelect.addEventListener('change', (e) => {
       renderWeatherForecast(e.target.value);
+    });
+  }
+
+
+  // --- 🙅‍♀️ 欠席確認機能のロジック ---
+  const absentClockDisplay = document.getElementById('absentClockDisplay');
+  const absentTableBody = document.getElementById('absentTableBody');
+  const absentNameInput = document.getElementById('absentNameInput');
+  const absentPresentBtn = document.getElementById('absentPresentBtn');
+  const absentAbsentBtn = document.getElementById('absentAbsentBtn');
+  const absentReasonInput = document.getElementById('absentReasonInput');
+  const absentSubmitBtn = document.getElementById('absentSubmitBtn');
+  const refreshAbsentBtn = document.getElementById('refreshAbsentBtn');
+  const absentNavTab = document.getElementById('absentNavTab');
+  const absentContextMenu = document.getElementById('absentContextMenu');
+  const quickPresentBtn = document.getElementById('quickPresentBtn');
+  const quickAbsentBtn = document.getElementById('quickAbsentBtn');
+
+  let selectedAbsentStatus = '出席';
+
+  function toFullWidthChars(str) {
+    return String(str).replace(/[0-9:]/g, (ch) => {
+      if (ch === ':') return '：';
+      return String.fromCharCode(ch.charCodeAt(0) + 0xFEE0);
+    });
+  }
+
+  function updateAbsentClock() {
+    if (!absentClockDisplay) return;
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const ss = String(now.getSeconds()).padStart(2, '0');
+    absentClockDisplay.textContent = toFullWidthChars(`${hh}:${mm}:${ss}`);
+  }
+
+  updateAbsentClock();
+  setInterval(updateAbsentClock, 1000);
+
+  if (absentNameInput) {
+    const savedChatName = localStorage.getItem('science_club_chat_name');
+    if (savedChatName && !absentNameInput.value) {
+      absentNameInput.value = savedChatName;
+    }
+  }
+
+  function setAbsentStatus(status) {
+    selectedAbsentStatus = status;
+    if (absentPresentBtn) absentPresentBtn.classList.toggle('active', status === '出席');
+    if (absentAbsentBtn) absentAbsentBtn.classList.toggle('active', status === '欠席');
+  }
+
+  if (absentPresentBtn) absentPresentBtn.addEventListener('click', () => setAbsentStatus('出席'));
+  if (absentAbsentBtn) absentAbsentBtn.addEventListener('click', () => setAbsentStatus('欠席'));
+
+  async function loadAbsentList() {
+    if (!absentTableBody) return;
+    try {
+      const data = await fetchGasApi({ url: `${GAS_WEB_APP_URL}?action=getAbsent` });
+      if (!Array.isArray(data) || data.length === 0) {
+        absentTableBody.innerHTML = '<tr><td colspan="3" style="text-align:center; color:#666;">登録された出欠情報はありません</td></tr>';
+        return;
+      }
+
+      absentTableBody.innerHTML = '';
+      data.forEach(row => {
+        const tr = document.createElement('tr');
+
+        const tdName = document.createElement('td');
+        tdName.textContent = row.name || '名無し';
+
+        const tdStatus = document.createElement('td');
+        const badge = document.createElement('span');
+        const statusText = row.status || '欠席';
+        badge.className = 'absent-badge ' + (statusText === '出席' ? 'is-present' : 'is-absent');
+        badge.textContent = statusText;
+        tdStatus.appendChild(badge);
+
+        const tdReason = document.createElement('td');
+        tdReason.textContent = row.reason || '';
+
+        tr.appendChild(tdName);
+        tr.appendChild(tdStatus);
+        tr.appendChild(tdReason);
+        absentTableBody.appendChild(tr);
+      });
+    } catch (err) {
+      console.warn('欠席一覧取得エラー:', err);
+      absentTableBody.innerHTML = '<tr><td colspan="3" style="text-align:center; color:#dc3545;">読み込みに失敗しました</td></tr>';
+    }
+  }
+
+  async function submitAbsentRecord(name, status, reason) {
+    const cleanName = (name || '').trim();
+    if (!cleanName) {
+      alert('名前を入力してください');
+      if (absentNameInput) absentNameInput.focus();
+      return false;
+    }
+
+    localStorage.setItem('science_club_chat_name', cleanName);
+    if (chatNameInput && !chatNameInput.value) {
+      chatNameInput.value = cleanName;
+    }
+
+    showLoading('送信中…');
+    try {
+      await fetchGasApi({
+        method: 'POST',
+        body: {
+          action: 'insertAbsent',
+          name: cleanName,
+          status: status,
+          reason: (reason || '').trim()
+        }
+      });
+
+      if (absentReasonInput) absentReasonInput.value = '';
+      await loadAbsentList();
+      return true;
+    } catch (err) {
+      alert('出欠の送信に失敗しました');
+      return false;
+    } finally {
+      hideLoading();
+    }
+  }
+
+  if (absentSubmitBtn) {
+    absentSubmitBtn.addEventListener('click', () => {
+      const nameVal = absentNameInput ? absentNameInput.value : '';
+      const reasonVal = absentReasonInput ? absentReasonInput.value : '';
+      submitAbsentRecord(nameVal, selectedAbsentStatus, reasonVal);
+    });
+  }
+
+  if (refreshAbsentBtn) {
+    refreshAbsentBtn.addEventListener('click', loadAbsentList);
+  }
+
+  // 右クリッククイックメニュー制御
+  function hideAbsentContextMenu() {
+    if (absentContextMenu) absentContextMenu.style.display = 'none';
+  }
+
+  if (absentNavTab && absentContextMenu) {
+    absentNavTab.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      const rect = absentNavTab.getBoundingClientRect();
+      absentContextMenu.style.left = `${rect.right + 6}px`;
+      absentContextMenu.style.top = `${rect.top}px`;
+      absentContextMenu.style.display = 'flex';
+    });
+  }
+
+  document.addEventListener('click', (e) => {
+    if (absentContextMenu && !absentContextMenu.contains(e.target)) {
+      hideAbsentContextMenu();
+    }
+  });
+
+  if (quickPresentBtn) {
+    quickPresentBtn.addEventListener('click', async () => {
+      hideAbsentContextMenu();
+      setAbsentStatus('出席');
+      activateTab('absent-pane');
+      const currentName = (absentNameInput && absentNameInput.value.trim()) || (localStorage.getItem('science_club_chat_name') || '').trim();
+      if (currentName) {
+        if (absentNameInput) absentNameInput.value = currentName;
+        await submitAbsentRecord(currentName, '出席', '');
+      } else if (absentNameInput) {
+        absentNameInput.focus();
+      }
+    });
+  }
+
+  if (quickAbsentBtn) {
+    quickAbsentBtn.addEventListener('click', () => {
+      hideAbsentContextMenu();
+      setAbsentStatus('欠席');
+      activateTab('absent-pane');
+      const currentName = (absentNameInput && absentNameInput.value.trim()) || (localStorage.getItem('science_club_chat_name') || '').trim();
+      if (currentName && absentNameInput) {
+        absentNameInput.value = currentName;
+        if (absentReasonInput) absentReasonInput.focus();
+      } else if (absentNameInput) {
+        absentNameInput.focus();
+      }
     });
   }
 
