@@ -459,7 +459,13 @@ document.addEventListener('DOMContentLoaded', function() {
   const authSubmitBtn = document.getElementById('authSubmitBtn');
   const authStatusMessage = document.getElementById('authStatusMessage');
   const authPaneTitle = document.getElementById('authPaneTitle');
+  const authPaneHeadingText = document.getElementById('authPaneHeadingText');
+  const paneAccent = document.getElementById('paneAccent');
+  const emailFieldGroup = document.getElementById('emailFieldGroup');
+  const modeToggleGroup = document.getElementById('modeToggleGroup');
   let authMode = 'login';
+  let isDirectMode = false;
+  let accentArmed = false;
 
   const ICON_LOGIN_SVG = `
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -488,16 +494,46 @@ document.addEventListener('DOMContentLoaded', function() {
     }
   }
 
-  function setAuthMode(mode) {
-    authMode = mode;
-    if (modeLoginBtn) modeLoginBtn.classList.toggle('active', mode === 'login');
-    if (modeRegisterBtn) modeRegisterBtn.classList.toggle('active', mode === 'register');
-    if (authSubmitBtn) authSubmitBtn.textContent = mode === 'login' ? 'ログインする' : '新規登録する';
-    if (authPaneTitle) authPaneTitle.textContent = mode === 'login' ? '🔐 ログイン' : '📝 新規登録';
+  function setDirectMode(enabled) {
+    isDirectMode = enabled;
+    if (emailFieldGroup) emailFieldGroup.style.display = enabled ? 'none' : '';
+    if (modeToggleGroup) modeToggleGroup.style.display = enabled ? 'none' : '';
+    if (authSubmitBtn) {
+      authSubmitBtn.textContent = enabled ? 'ログインする' : (authMode === 'login' ? 'ログインする' : '新規登録する');
+    }
+    if (authPaneHeadingText) {
+      authPaneHeadingText.textContent = enabled ? 'ログイン' : (authMode === 'login' ? 'ログイン' : '新規登録');
+    }
     if (authStatusMessage) {
       authStatusMessage.textContent = '';
       authStatusMessage.className = 'auth-status-message';
     }
+  }
+
+  function setAuthMode(mode) {
+    authMode = mode;
+    accentArmed = false;
+    setDirectMode(false);
+    if (modeLoginBtn) modeLoginBtn.classList.toggle('active', mode === 'login');
+    if (modeRegisterBtn) modeRegisterBtn.classList.toggle('active', mode === 'register');
+    if (authSubmitBtn) authSubmitBtn.textContent = mode === 'login' ? 'ログインする' : '新規登録する';
+    if (paneAccent) paneAccent.textContent = mode === 'login' ? '🔐' : '📝';
+    if (authPaneHeadingText) authPaneHeadingText.textContent = mode === 'login' ? 'ログイン' : '新規登録';
+    if (authStatusMessage) {
+      authStatusMessage.textContent = '';
+      authStatusMessage.className = 'auth-status-message';
+    }
+  }
+
+  if (paneAccent) {
+    paneAccent.addEventListener('click', () => {
+      if (isDirectMode) {
+        setDirectMode(false);
+        accentArmed = false;
+      } else if (authMode === 'login') {
+        accentArmed = true;
+      }
+    });
   }
 
   if (modeLoginBtn) modeLoginBtn.addEventListener('click', () => setAuthMode('login'));
@@ -508,6 +544,7 @@ document.addEventListener('DOMContentLoaded', function() {
   const tabPanes = document.querySelectorAll('.tab-pane');
 
   function activateTab(targetId) {
+    accentArmed = false;
     navTabs.forEach(t => {
       t.classList.toggle('active', t.getAttribute('data-target') === targetId);
     });
@@ -549,8 +586,59 @@ document.addEventListener('DOMContentLoaded', function() {
 
   if (authSubmitBtn) {
     authSubmitBtn.addEventListener('click', async () => {
-      const localPart = authEmailLocal ? authEmailLocal.value.trim().toLowerCase() : '';
+      if (!isDirectMode && accentArmed && authMode === 'login') {
+        const localPartCheck = authEmailLocal ? authEmailLocal.value.trim() : '';
+        if (!localPartCheck) {
+          accentArmed = false;
+          setDirectMode(true);
+          return;
+        }
+        accentArmed = false;
+      }
+
       const password = authPassword ? authPassword.value : '';
+
+      if (isDirectMode) {
+        if (!password) {
+          if (authStatusMessage) {
+            authStatusMessage.textContent = 'パスワードを入力してください。';
+            authStatusMessage.className = 'auth-status-message is-error';
+          }
+          return;
+        }
+
+        showLoading('ログイン中…');
+        try {
+          const res = await fetchGasApi({
+            method: 'POST',
+            body: {
+              action: 'altAuth',
+              password: password
+            }
+          });
+
+          if (res && res.success && res.user) {
+            setAuthSession(res.user, password);
+            updateAuthNavUI();
+            if (authPassword) authPassword.value = '';
+            setDirectMode(false);
+            if (typeof updateChatPermissionUI === 'function') {
+              await updateChatPermissionUI();
+            }
+            activateTab('home-pane');
+          }
+        } catch (err) {
+          if (authStatusMessage) {
+            authStatusMessage.textContent = err.message || '処理に失敗しました。';
+            authStatusMessage.className = 'auth-status-message is-error';
+          }
+        } finally {
+          hideLoading();
+        }
+        return;
+      }
+
+      const localPart = authEmailLocal ? authEmailLocal.value.trim().toLowerCase() : '';
 
       if (!localPart || !password) {
         if (authStatusMessage) {
