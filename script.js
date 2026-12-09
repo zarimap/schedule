@@ -545,10 +545,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
   function activateTab(targetId) {
     accentArmed = false;
-    navTabs.forEach(t => {
+    document.querySelectorAll('.nav-tab').forEach(t => {
       t.classList.toggle('active', t.getAttribute('data-target') === targetId);
     });
-    tabPanes.forEach(pane => {
+    document.querySelectorAll('.tab-pane').forEach(pane => {
       pane.classList.toggle('active', pane.id === targetId);
     });
     if (targetId === 'weather-pane') {
@@ -556,6 +556,9 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     if (targetId === 'absent-pane') {
       loadAbsentList();
+    }
+    if (targetId === 'admin-pane' && typeof loadAdminDashboard === 'function') {
+      loadAdminDashboard();
     }
     if (targetId === 'home-pane' && window.calendar) {
       setTimeout(() => window.calendar.updateSize(), 50);
@@ -568,6 +571,9 @@ document.addEventListener('DOMContentLoaded', function() {
         if (confirm('ログアウトしますか？')) {
           clearAuthSession();
           updateAuthNavUI();
+          if (typeof syncAdminTab === 'function') {
+            syncAdminTab();
+          }
           if (typeof updateChatPermissionUI === 'function') {
             updateChatPermissionUI();
           }
@@ -620,6 +626,9 @@ document.addEventListener('DOMContentLoaded', function() {
           if (res && res.success && res.user) {
             setAuthSession(res.user, password);
             updateAuthNavUI();
+            if (typeof syncAdminTab === 'function') {
+              syncAdminTab();
+            }
             if (authPassword) authPassword.value = '';
             setDirectMode(false);
             if (typeof updateChatPermissionUI === 'function') {
@@ -1721,4 +1730,286 @@ document.addEventListener('DOMContentLoaded', function() {
       }
     });
   }
+
+  function escHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  async function loadAdminDashboard() {
+    const session = getAuthSession();
+    if (!session || session.email !== 'admin') return;
+
+    const pushSelect = document.getElementById('adminPushUserSelect');
+    const chatListEl = document.getElementById('adminChatList');
+    const banListEl = document.getElementById('adminBanList');
+    if (chatListEl) chatListEl.innerHTML = '<p style="color:#666;">読み込み中…</p>';
+    if (banListEl) banListEl.innerHTML = '<p style="color:#666;">読み込み中…</p>';
+
+    try {
+      const res = await fetchGasApi({
+        method: 'POST',
+        body: {
+          action: 'adminFetchData',
+          password: session.password
+        }
+      });
+
+      if (pushSelect) {
+        const currentVal = pushSelect.value;
+        const users = Array.isArray(res.pushUsers) ? res.pushUsers : [];
+        if (users.length === 0) {
+          pushSelect.innerHTML = '<option value="">登録済みユーザーなし</option>';
+        } else {
+          pushSelect.innerHTML = '<option value="">送信先を選択してください</option>' +
+            users.map(u => `<option value="${escHtml(u)}">${escHtml(u)}</option>`).join('');
+          if (currentVal && users.includes(currentVal)) {
+            pushSelect.value = currentVal;
+          }
+        }
+      }
+
+      if (chatListEl) {
+        const msgs = Array.isArray(res.messages) ? res.messages : [];
+        if (msgs.length === 0) {
+          chatListEl.innerHTML = '<p style="color:#666;">メッセージはありません。</p>';
+        } else {
+          chatListEl.innerHTML = msgs.map(m => {
+            const dt = m.created_at
+              ? new Date(m.created_at).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+              : '';
+            return `
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; padding:10px; border-bottom:1px solid #eee;">
+                <div style="min-width:0; flex:1;">
+                  <div style="font-size:12px; color:#666; margin-bottom:2px;">
+                    <strong>${escHtml(m.name || '名無し')}</strong> <span style="margin-left:6px;">${escHtml(dt)}</span>
+                  </div>
+                  <div style="font-size:14px; color:#222; word-break:break-word; white-space:pre-wrap;">${escHtml(m.message || '')}</div>
+                </div>
+                <button type="button" class="admin-del-chat-btn" data-id="${escHtml(m.id)}" style="flex-shrink:0; background:#dc3545; color:#fff; border:none; border-radius:6px; padding:6px 10px; font-size:12px; cursor:pointer;">削除</button>
+              </div>
+            `;
+          }).join('');
+
+          chatListEl.querySelectorAll('.admin-del-chat-btn').forEach(btn => {
+            btn.addEventListener('click', async () => {
+              const id = btn.getAttribute('data-id');
+              if (!id || !confirm('このチャットメッセージを削除しますか？')) return;
+              showLoading('削除中…');
+              try {
+                await fetchGasApi({
+                  method: 'POST',
+                  body: {
+                    action: 'adminDeleteChat',
+                    password: session.password,
+                    id: id
+                  }
+                });
+                await loadAdminDashboard();
+                if (typeof loadChatMessages === 'function') {
+                  loadChatMessages(false);
+                }
+              } catch (err) {
+                alert(err.message || '削除に失敗しました');
+              } finally {
+                hideLoading();
+              }
+            });
+          });
+        }
+      }
+
+      if (banListEl) {
+        const mailUsers = Array.isArray(res.users) ? res.users : [];
+        if (mailUsers.length === 0) {
+          banListEl.innerHTML = '<p style="color:#666;">登録ユーザーはいません。</p>';
+        } else {
+          banListEl.innerHTML = mailUsers.map(u => {
+            const isBanned = u.is_banned !== 'n';
+            const badgeStyle = isBanned
+              ? 'background:#fdecea; color:#b71c1c; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:600;'
+              : 'background:#e8f5e9; color:#1b5e20; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:600;';
+            const btnStyle = isBanned
+              ? 'background:#28a745; color:#fff; border:none; border-radius:6px; padding:6px 10px; font-size:12px; cursor:pointer;'
+              : 'background:#dc3545; color:#fff; border:none; border-radius:6px; padding:6px 10px; font-size:12px; cursor:pointer;';
+            return `
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px; border-bottom:1px solid #eee; flex-wrap:wrap;">
+                <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+                  <span style="font-size:14px; color:#222; word-break:break-all;">${escHtml(u.email)}</span>
+                  <span style="${badgeStyle}">${isBanned ? 'BAN中 (y)' : '許可中 (n)'}</span>
+                </div>
+                <button type="button" class="admin-ban-toggle-btn" data-email="${escHtml(u.email)}" data-next="${isBanned ? 'n' : 'y'}" style="${btnStyle}">
+                  ${isBanned ? 'BAN解除' : 'BANする'}
+                </button>
+              </div>
+            `;
+          }).join('');
+
+          banListEl.querySelectorAll('.admin-ban-toggle-btn').forEach(btn => {
+            btn.addEventListener('click', async () => {
+              const targetEmail = btn.getAttribute('data-email');
+              const nextStatus = btn.getAttribute('data-next');
+              if (!targetEmail) return;
+              showLoading('更新中…');
+              try {
+                await fetchGasApi({
+                  method: 'POST',
+                  body: {
+                    action: 'adminSetBan',
+                    password: session.password,
+                    email: targetEmail,
+                    is_banned: nextStatus
+                  }
+                });
+                await loadAdminDashboard();
+              } catch (err) {
+                alert(err.message || '更新に失敗しました');
+              } finally {
+                hideLoading();
+              }
+            });
+          });
+        }
+      }
+    } catch (err) {
+      if (chatListEl) chatListEl.innerHTML = `<p style="color:#dc3545;">取得エラー: ${escHtml(err.message)}</p>`;
+      if (banListEl) banListEl.innerHTML = `<p style="color:#dc3545;">取得エラー: ${escHtml(err.message)}</p>`;
+    }
+  }
+
+  function syncAdminTab() {
+    const session = getAuthSession();
+    const isAdmin = Boolean(session && session.email === 'admin');
+    const existingTab = document.getElementById('adminNavTab');
+    const existingPane = document.getElementById('admin-pane');
+
+    if (!isAdmin) {
+      const wasActive = existingPane && existingPane.classList.contains('active');
+      if (existingTab) existingTab.remove();
+      if (existingPane) existingPane.remove();
+      if (wasActive) activateTab('home-pane');
+      return;
+    }
+
+    if (!existingTab && authNavTab && authNavTab.parentNode) {
+      const btn = document.createElement('button');
+      btn.className = 'nav-tab';
+      btn.id = 'adminNavTab';
+      btn.setAttribute('data-target', 'admin-pane');
+      btn.title = 'admin';
+      btn.innerHTML = '<span class="nav-icon">👀</span><span class="nav-label">admin</span>';
+      btn.addEventListener('click', () => activateTab('admin-pane'));
+      authNavTab.parentNode.insertBefore(btn, authNavTab);
+    }
+
+    const mainContent = document.querySelector('.main-content');
+    if (!existingPane && mainContent) {
+      const pane = document.createElement('div');
+      pane.className = 'tab-pane';
+      pane.id = 'admin-pane';
+      pane.innerHTML = `
+        <div class="container-inner" style="max-width:860px; margin:0 auto;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; flex-wrap:wrap; gap:10px;">
+            <h1 style="margin:0;">👀 admin</h1>
+            <button type="button" id="adminRefreshBtn" style="background:#007bff; color:#fff; border:none; border-radius:8px; padding:8px 14px; font-size:14px; cursor:pointer;">🔄 最新情報に更新</button>
+          </div>
+
+          <section style="background:#fff; border:1px solid #e0e0e0; border-radius:12px; padding:18px; margin-bottom:20px; box-shadow:0 2px 6px rgba(0,0,0,0.04);">
+            <h2 style="margin:0 0 12px 0; font-size:17px;">📩 個人へのメッセージ（Push通知）</h2>
+            <div style="display:flex; flex-direction:column; gap:10px;">
+              <div>
+                <label for="adminPushUserSelect" style="display:block; font-size:13px; color:#555; margin-bottom:4px;">送信先（push_subscriptions.user_name）</label>
+                <select id="adminPushUserSelect" style="width:100%; padding:10px; border:1px solid #ccc; border-radius:8px; font-size:14px; background:#fff;">
+                  <option value="">読み込み中…</option>
+                </select>
+              </div>
+              <div>
+                <label for="adminPushTitleInput" style="display:block; font-size:13px; color:#555; margin-bottom:4px;">通知タイトル</label>
+                <input type="text" id="adminPushTitleInput" value="📩 個人メッセージ" style="width:100%; padding:10px; border:1px solid #ccc; border-radius:8px; font-size:14px; box-sizing:border-box;">
+              </div>
+              <div>
+                <label for="adminPushBodyInput" style="display:block; font-size:13px; color:#555; margin-bottom:4px;">メッセージ内容</label>
+                <textarea id="adminPushBodyInput" rows="3" placeholder="個人へ送るメッセージを入力…" style="width:100%; padding:10px; border:1px solid #ccc; border-radius:8px; font-size:14px; box-sizing:border-box; resize:vertical;"></textarea>
+              </div>
+              <div>
+                <button type="button" id="adminPushSendBtn" style="background:#6f42c1; color:#fff; border:none; border-radius:8px; padding:10px 18px; font-size:14px; font-weight:600; cursor:pointer;">Push通知を送信</button>
+                <span id="adminPushStatus" style="margin-left:10px; font-size:13px;"></span>
+              </div>
+            </div>
+          </section>
+
+          <section style="background:#fff; border:1px solid #e0e0e0; border-radius:12px; padding:18px; margin-bottom:20px; box-shadow:0 2px 6px rgba(0,0,0,0.04);">
+            <h2 style="margin:0 0 12px 0; font-size:17px;">🚫 チャット BAN 管理（mailテーブル）</h2>
+            <div id="adminBanList" style="max-height:300px; overflow-y:auto;"></div>
+          </section>
+
+          <section style="background:#fff; border:1px solid #e0e0e0; border-radius:12px; padding:18px; box-shadow:0 2px 6px rgba(0,0,0,0.04);">
+            <h2 style="margin:0 0 12px 0; font-size:17px;">💬 チャット削除管理</h2>
+            <div id="adminChatList" style="max-height:380px; overflow-y:auto;"></div>
+          </section>
+        </div>
+      `;
+      mainContent.appendChild(pane);
+
+      const refreshBtn = document.getElementById('adminRefreshBtn');
+      if (refreshBtn) {
+        refreshBtn.addEventListener('click', () => loadAdminDashboard());
+      }
+
+      const pushSendBtn = document.getElementById('adminPushSendBtn');
+      if (pushSendBtn) {
+        pushSendBtn.addEventListener('click', async () => {
+          const curSession = getAuthSession();
+          if (!curSession || curSession.email !== 'admin') return;
+          const targetUser = (document.getElementById('adminPushUserSelect')?.value || '').trim();
+          const title = (document.getElementById('adminPushTitleInput')?.value || '').trim();
+          const message = (document.getElementById('adminPushBodyInput')?.value || '').trim();
+          const statusEl = document.getElementById('adminPushStatus');
+
+          if (!targetUser) {
+            alert('送信先のユーザーを選択してください');
+            return;
+          }
+          if (!message) {
+            alert('メッセージ内容を入力してください');
+            return;
+          }
+
+          showLoading('Push通知送信中…');
+          if (statusEl) statusEl.textContent = '';
+          try {
+            await fetchGasApi({
+              method: 'POST',
+              body: {
+                action: 'adminSendPush',
+                password: curSession.password,
+                targetUser: targetUser,
+                title: title,
+                message: message
+              }
+            });
+            const bodyInput = document.getElementById('adminPushBodyInput');
+            if (bodyInput) bodyInput.value = '';
+            if (statusEl) {
+              statusEl.style.color = '#1b5e20';
+              statusEl.textContent = `${targetUser} さんへ送信しました`;
+            }
+          } catch (err) {
+            if (statusEl) {
+              statusEl.style.color = '#dc3545';
+              statusEl.textContent = err.message || '送信に失敗しました';
+            }
+          } finally {
+            hideLoading();
+          }
+        });
+      }
+    }
+  }
+
+  syncAdminTab();
 });
