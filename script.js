@@ -615,7 +615,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         showLoading('ログイン中…');
         try {
-          const res = await fetchGasApi({
+         const res = await fetchGasApi({
             method: 'POST',
             body: {
               action: 'altAuth',
@@ -1335,50 +1335,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
   async function syncCacheToLatest() {
     try {
-      const rawData = await fetchGasApi({
-        url: `${GAS_WEB_APP_URL}?action=getChat`
-      });
-
-      if (Array.isArray(rawData)) {
-        const validMessages = rawData.filter(msg =>
-          msg &&
-          msg.message &&
-          typeof msg.message === 'string' &&
-          msg.message.trim() !== ''
-        );
-
-        localStorage.setItem(
-          CHAT_CACHE_KEY,
-          JSON.stringify(validMessages)
-        );
-      }
-    } catch (error) {
-      console.warn('キャッシュ同期失敗:', error);
-    }
-  }
-
-  if (closeMentionModal) {
-    closeMentionModal.addEventListener('click', closeMentionPopup);
-  }
-
-  if (mentionModal) {
-    mentionModal.addEventListener('click', event => {
-      if (event.target === mentionModal) {
-        closeMentionPopup();
-      }
-    });
-  }
-
-  if (openChatFromMentionBtn) {
-    openChatFromMentionBtn.addEventListener('click', () => {
-      closeMentionPopup();
-      openChatModal();
-    });
-  }
-
-  async function updateChatPermissionUI() {
-    const session = getAuthSession();
-
+      
     if (!session) {
       isChatBanned = true;
 
