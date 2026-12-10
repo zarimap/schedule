@@ -1045,40 +1045,150 @@ document.addEventListener('DOMContentLoaded', function() {
 
   // 🔗 メッセージ内のURLリンク化＆プレビュー生成
   function parseMessageBodyWithLinks(text) {
-    const safeText = escapeHtml(text);
-    const urlRegex = /(https?:\/\/[^\s]+|www\.[^\s]+|[a-zA-Z0-9][-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b[-a-zA-Z0-9()@:%_\+.~#?&//=]*)/g;
+  // 一般的な拡張子。○○.js、○○.wavなどの誤検出を防止します。
+  const CHAT_FILE_EXTENSIONS = new Set([
+    'js', 'wav', 'mp3', 'm4a', 'ogg', 'pdf',
+    'png', 'jpg', 'jpeg', 'gif', 'css', 'html',
+    'htm', 'md', 'txt', 'json', 'xml', 'zip'
+  ]);
 
-    let foundUrls = [];
-    
-    const linkedHtml = safeText.replace(urlRegex, (match) => {
-      let href = match;
-      if (!href.startsWith('http://') && !href.startsWith('https://')) {
+  // 明示的でないドメイン候補には既知のTLDを使用します。
+  const CHAT_KNOWN_TLDS = new Set([
+    'com', 'net', 'org', 'jp', 'co', 'ac', 'go',
+    'edu', 'io', 'dev', 'app', 'info', 'biz', 'tv',
+    'me', 'ne', 'or', 'gov'
+  ]);
+
+  function escapeUrlForHtml(value) {
+    return escapeHtml(String(value));
+  }
+
+  function normalizeUrlCandidate(match) {
+    // 文末の句読点や閉じ括弧を除外します。
+    return match.replace(/[.,!?;:)\]}>、。！？]+$/u, '');
+  }
+
+  function isFileNameOnlyCandidate(candidate) {
+    const match = candidate.match(/^([^\s/:]+)\.([a-zA-Z0-9]+)$/);
+    if (!match) return false;
+    return CHAT_FILE_EXTENSIONS.has(match[2].toLowerCase());
+  }
+
+  function isNumericCandidate(candidate) {
+    // 3.14、1.2、127.0.0.1などを除外します。
+    return /^\d+(?:\.\d+)+(?:[/:]|$)/.test(candidate);
+  }
+
+  function parseMessageBodyWithLinks(text) {
+    const sourceText = String(text || '');
+
+    // URL、wwwドメイン、またはドメイン形式のみを抽出します。
+    const urlRegex =
+      /(https?:\/\/[^\s]+|www\.[^\s]+|(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}(?::\d{1,5})?(?:\/[^\s]*)?)/g;
+
+    let lastIndex = 0;
+    let linkedHtml = '';
+    const foundUrls = [];
+
+    for (const matchResult of sourceText.matchAll(urlRegex)) {
+      const rawMatch = matchResult[0];
+      const candidate = normalizeUrlCandidate(rawMatch);
+      const index = matchResult.index ?? 0;
+
+      linkedHtml += escapeHtml(sourceText.slice(lastIndex, index));
+
+      if (!candidate) {
+        linkedHtml += escapeHtml(rawMatch);
+        lastIndex = index + rawMatch.length;
+        continue;
+      }
+
+      if (isNumericCandidate(candidate) || isFileNameOnlyCandidate(candidate)) {
+        linkedHtml += escapeHtml(rawMatch);
+        lastIndex = index + rawMatch.length;
+        continue;
+      }
+
+      let href = candidate;
+
+      if (!/^https?:\/\//i.test(href)) {
+        // 明示的なスキームがない場合はwwwまたは既知TLDに限定します。
+        if (!/^www\./i.test(href)) {
+          const bareDomainMatch = href.match(/^([a-zA-Z0-9.-]+)\.([a-zA-Z]{2,63})(?::|\/|$)/);
+
+          if (!bareDomainMatch) {
+            linkedHtml += escapeHtml(rawMatch);
+            lastIndex = index + rawMatch.length;
+            continue;
+          }
+
+          const tld = bareDomainMatch[2].toLowerCase();
+          if (!CHAT_KNOWN_TLDS.has(tld)) {
+            linkedHtml += escapeHtml(rawMatch);
+            lastIndex = index + rawMatch.length;
+            continue;
+          }
+        }
+
         href = 'https://' + href;
       }
-      foundUrls.push(href);
-      return `<a href="${href}" target="_blank" rel="noopener noreferrer" style="color: #007bff; text-decoration: underline; word-break: break-all;">${match}</a>`;
-    });
 
-    let previewHtml = '';
-    if (foundUrls.length > 0) {
-      const targetUrl = foundUrls[0];
-      let domain = '';
       try {
-        const parsedObj = new URL(targetUrl);
-        domain = parsedObj.hostname;
-      } catch(e) {
-        domain = targetUrl;
+        const parsedUrl = new URL(href);
+
+        if (!/^https?:$/.test(parsedUrl.protocol)) {
+          linkedHtml += escapeHtml(rawMatch);
+        } else {
+          foundUrls.push(href);
+
+          linkedHtml +=
+            `<a href="${escapeUrlForHtml(href)}" target="_blank" ` +
+            `rel="noopener noreferrer" ` +
+            `style="color:#007bff;text-decoration:underline;word-break:break-all">` +
+            `${escapeHtml(rawMatch)}</a>`;
+        }
+      } catch (error) {
+        linkedHtml += escapeHtml(rawMatch);
       }
 
-      previewHtml = `
-        <a href="${targetUrl}" target="_blank" rel="noopener noreferrer" class="chat-link-preview" style="display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 8px 10px; background: #f1f3f5; border: 1px solid #e0e0e0; border-radius: 6px; text-decoration: none; color: inherit;">
-          <img src="https://www.google.com/s2/favicons?domain=${domain}&sz=32" alt="favicon" style="width: 16px; height: 16px; flex-shrink: 0;" onerror="this.style.display='none'">
-          <div style="overflow: hidden; min-width: 0;">
-            <div style="font-size: 0.8rem; color: #555; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${domain}</div>
-            <div style="font-size: 0.85rem; font-weight: bold; color: #007bff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${targetUrl}</div>
-          </div>
-        </a>
-      `;
+      lastIndex = index + rawMatch.length;
+    }
+
+    linkedHtml += escapeHtml(sourceText.slice(lastIndex));
+
+    let previewHtml = '';
+
+    if (foundUrls.length > 0) {
+      const targetUrl = foundUrls[0];
+
+      try {
+        const parsedUrl = new URL(targetUrl);
+        const domain = escapeUrlForHtml(parsedUrl.hostname);
+        const escapedTargetUrl = escapeUrlForHtml(targetUrl);
+
+        previewHtml = `
+          <a href="${escapedTargetUrl}"
+             target="_blank"
+             rel="noopener noreferrer"
+             class="chat-link-preview"
+             style="display:flex;align-items:center;gap:10px;margin-top:8px;padding:8px 10px;background:#f8f9fa;border-radius:8px;text-decoration:none;">
+            <img src="https://www.google.com/s2/favicons?domain=${domain}&sz=32"
+                 alt=""
+                 style="width:16px;height:16px;flex-shrink:0"
+                 onerror="this.style.display='none'">
+            <div style="overflow:hidden;min-width:0;">
+              <div style="font-size:.8rem;color:#555;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                ${domain}
+              </div>
+              <div style="font-size:.85rem;font-weight:bold;color:#007bff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                ${escapedTargetUrl}
+              </div>
+            </div>
+          </a>
+        `;
+      } catch (error) {
+        previewHtml = '';
+      }
     }
 
     return `<div>${linkedHtml}</div>${previewHtml}`;
