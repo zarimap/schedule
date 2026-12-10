@@ -349,20 +349,30 @@
                 <h3>💬 科学部 部内チャット</h3>
                 <button class="chat-close-btn" id="closeChatBtn">&times;</button>
             </div>
-            <div class="chat-messages-area" id="chatMessagesArea">
-                <div style="text-align: center; color: #888; margin-top: 20px;">メッセージを読み込み中…</div>
-            </div>
-            <div class="chat-input-area">
-                <div class="chat-input-row">
-                    <input type="text" id="chatNameInput" class="chat-name-input" placeholder="名前（例: 太郎）">
-                </div>
-                <div class="chat-input-row">
-                    <textarea id="chatTextInput" class="chat-text-input" placeholder="メッセージを入力... (Shift+Enterで改行)"></textarea>
-                    <button class="chat-send-btn" id="chatSendBtn">送信</button>
-                </div>
-            </div>
-        </div>
+          <div class="chat-messages-area" id="chatMessagesArea">
+    <div style="text-align: center; color: #888; margin-top: 20px;">メッセージを読み込み中…</div>
+</div>
+
+<button
+    type="button"
+    class="chat-scroll-bottom-btn"
+    id="chatScrollBottomBtn"
+    aria-label="最新メッセージへ移動"
+    title="最新メッセージへ移動"
+    hidden
+>
+    ↓ 最新へ
+</button>
+
+<div class="chat-input-area">
+    <div class="chat-input-row">
+        <input type="text" id="chatNameInput" class="chat-name-input" placeholder="名前（例: 太郎）">
     </div>
+    <div class="chat-input-row">
+        <textarea id="chatTextInput" class="chat-text-input" placeholder="メッセージを入力... (Shift+Enterで改行)"></textarea>
+        <button class="chat-send-btn" id="chatSendBtn">送信</button>
+    </div>
+</div>
 
     <!-- 🔔 新着メンション通知ポップアップ -->
     <div class="modal-overlay" id="mentionModal">

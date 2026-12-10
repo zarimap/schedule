@@ -905,6 +905,7 @@ document.addEventListener('DOMContentLoaded', function() {
   const closeChatBtn = document.getElementById('closeChatBtn');
   const chatModalOverlay = document.getElementById('chatModalOverlay');
   const chatMessagesArea = document.getElementById('chatMessagesArea');
+  const chatScrollBottomBtn = document.getElementById('chatScrollBottomBtn');
   const chatNameInput = document.getElementById('chatNameInput');
   const chatTextInput = document.getElementById('chatTextInput');
   const chatSendBtn = document.getElementById('chatSendBtn');
@@ -915,9 +916,42 @@ document.addEventListener('DOMContentLoaded', function() {
   const openChatFromMentionBtn = document.getElementById('openChatFromMentionBtn');
   const mentionPopupText = document.getElementById('mentionPopupText');
 
+  function updateChatScrollButton() {
+  if (!chatMessagesArea || !chatScrollBottomBtn) return;
+
+  const distanceFromBottom =
+    chatMessagesArea.scrollHeight -
+    chatMessagesArea.clientHeight -
+    chatMessagesArea.scrollTop;
+
+  const hasScrollableContent =
+    chatMessagesArea.scrollHeight > chatMessagesArea.clientHeight + 1;
+
+  chatScrollBottomBtn.hidden =
+    !hasScrollableContent || distanceFromBottom <= 40;
+}
+
+if (chatMessagesArea) {
+  chatMessagesArea.addEventListener('scroll', updateChatScrollButton);
+}
+
+if (chatScrollBottomBtn && chatMessagesArea) {
+  chatScrollBottomBtn.addEventListener('click', () => {
+    chatMessagesArea.scrollTo({
+      top: chatMessagesArea.scrollHeight,
+      behavior: 'smooth'
+    });
+  });
+}
+
   let chatInterval = null;
   let hasCheckedMention = false;
 
+  // チャット機能初期化の末尾付近
+  if (chatScrollBottomBtn) {
+  chatScrollBottomBtn.hidden = true;
+  }
+  
   const savedName = localStorage.getItem('science_club_chat_name');
   if (savedName && chatNameInput) {
     chatNameInput.value = savedName;
@@ -1025,7 +1059,7 @@ document.addEventListener('DOMContentLoaded', function() {
       try {
         const parsed = JSON.parse(cachedChat);
         const validMessages = parsed.filter(msg => msg && msg.message && typeof msg.message === 'string' && msg.message.trim() !== '');
-        renderChatMessages(validMessages, scrollToBottom);
+        renderChatMessages(validMessages);
       } catch (e) {
         console.warn("チャットキャッシュパースエラー:", e);
       }
@@ -1036,99 +1070,297 @@ document.addEventListener('DOMContentLoaded', function() {
       if (Array.isArray(rawData)) {
         const messages = rawData.filter(msg => msg && msg.message && typeof msg.message === 'string' && msg.message.trim() !== '');
         localStorage.setItem(CHAT_CACHE_KEY, JSON.stringify(messages));
-        renderChatMessages(messages, scrollToBottom);
+        renderChatMessages(messages);
       }
     } catch (err) {
       console.warn("チャット読み込み失敗:", err);
     }
   }
+  function updateChatScrollButton() {
+  if (!chatMessagesArea || !chatScrollBottomBtn) return;
+
+  const distanceFromBottom =
+    chatMessagesArea.scrollHeight -
+    chatMessagesArea.clientHeight -
+    chatMessagesArea.scrollTop;
+
+  const hasScrollableContent =
+    chatMessagesArea.scrollHeight > chatMessagesArea.clientHeight + 1;
+
+  chatScrollBottomBtn.hidden =
+    !hasScrollableContent || distanceFromBottom <= 40;
+}
+
+if (chatMessagesArea) {
+  chatMessagesArea.addEventListener('scroll', updateChatScrollButton);
+}
+
+if (chatScrollBottomBtn && chatMessagesArea) {
+  chatScrollBottomBtn.addEventListener('click', () => {
+    chatMessagesArea.scrollTo({
+      top: chatMessagesArea.scrollHeight,
+      behavior: 'smooth'
+    });
+  });
+}
+  function renderChatMessages(messages) {
+  if (!chatMessagesArea || !chatNameInput) return;
+
+  const previousScrollTop = chatMessagesArea.scrollTop;
+  const currentName = chatNameInput.value.trim();
+  chatMessagesArea.innerHTML = '';
+
+  if (messages.length === 0) {
+    chatMessagesArea.innerHTML =
+      '<div style="text-align: center; color: #888; margin-top: 20px;">まだメッセージはありません。最初のメッセージを送ろう！</div>';
+    updateChatScrollButton();
+    return;
+  }
+
+  messages.forEach(msg => {
+    const item = document.createElement('div');
+    item.className = 'chat-message-item';
+
+    if (currentName && msg.name === currentName) {
+      item.classList.add('my-message');
+    }
+
+    const header = document.createElement('div');
+    header.className = 'chat-msg-header';
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'chat-msg-name';
+    nameSpan.textContent = msg.name || '名無し';
+
+    const timeSpan = document.createElement('span');
+    if (msg.created_at) {
+      const d = new Date(msg.created_at);
+      timeSpan.textContent =
+        `${d.getMonth() + 1}/${d.getDate()} ` +
+        `${String(d.getHours()).padStart(2, '0')}:` +
+        `${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+
+    header.appendChild(nameSpan);
+    header.appendChild(timeSpan);
+
+    const body = document.createElement('div');
+    body.className = 'chat-msg-body';
+    body.innerHTML = parseMessageBodyWithLinks(msg.message || '');
+
+    item.appendChild(header);
+    item.appendChild(body);
+    chatMessagesArea.appendChild(item);
+  });
+
+  chatMessagesArea.scrollTop = previousScrollTop;
+  updateChatScrollButton();
+}
 
   // 🔗 メッセージ内のURLリンク化＆プレビュー生成
   function parseMessageBodyWithLinks(text) {
-    const safeText = escapeHtml(text);
-    const urlRegex = /(https?:\/\/[^\s]+|www\.[^\s]+|[a-zA-Z0-9][-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b[-a-zA-Z0-9()@:%_\+.~#?&//=]*)/g;
+  // 一般的な拡張子。○○.js、○○.wavなどの誤検出を防止します。
+  const CHAT_FILE_EXTENSIONS = new Set([
+    'js', 'wav', 'mp3', 'm4a', 'ogg', 'pdf',
+    'png', 'jpg', 'jpeg', 'gif', 'css', 'html',
+    'htm', 'md', 'txt', 'json', 'xml', 'zip'
+  ]);
 
-    let foundUrls = [];
-    
-    const linkedHtml = safeText.replace(urlRegex, (match) => {
-      let href = match;
-      if (!href.startsWith('http://') && !href.startsWith('https://')) {
+  // 明示的でないドメイン候補には既知のTLDを使用します。
+  const CHAT_KNOWN_TLDS = new Set([
+    'com', 'net', 'org', 'jp', 'co', 'ac', 'go',
+    'edu', 'io', 'dev', 'app', 'info', 'biz', 'tv',
+    'me', 'ne', 'or', 'gov'
+  ]);
+
+  function escapeUrlForHtml(value) {
+    return escapeHtml(String(value));
+  }
+
+  function normalizeUrlCandidate(match) {
+    // 文末の句読点や閉じ括弧を除外します。
+    return match.replace(/[.,!?;:)\]}>、。！？]+$/u, '');
+  }
+
+  function isFileNameOnlyCandidate(candidate) {
+    const match = candidate.match(/^([^\s/:]+)\.([a-zA-Z0-9]+)$/);
+    if (!match) return false;
+    return CHAT_FILE_EXTENSIONS.has(match[2].toLowerCase());
+  }
+
+  function isNumericCandidate(candidate) {
+    // 3.14、1.2、127.0.0.1などを除外します。
+    return /^\d+(?:\.\d+)+(?:[/:]|$)/.test(candidate);
+  }
+
+  function parseMessageBodyWithLinks(text) {
+    const sourceText = String(text || '');
+
+    // URL、wwwドメイン、またはドメイン形式のみを抽出します。
+    const urlRegex =
+      /(https?:\/\/[^\s]+|www\.[^\s]+|(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}(?::\d{1,5})?(?:\/[^\s]*)?)/g;
+
+    let lastIndex = 0;
+    let linkedHtml = '';
+    const foundUrls = [];
+
+    for (const matchResult of sourceText.matchAll(urlRegex)) {
+      const rawMatch = matchResult[0];
+      const candidate = normalizeUrlCandidate(rawMatch);
+      const index = matchResult.index ?? 0;
+
+      linkedHtml += escapeHtml(sourceText.slice(lastIndex, index));
+
+      if (!candidate) {
+        linkedHtml += escapeHtml(rawMatch);
+        lastIndex = index + rawMatch.length;
+        continue;
+      }
+
+      if (isNumericCandidate(candidate) || isFileNameOnlyCandidate(candidate)) {
+        linkedHtml += escapeHtml(rawMatch);
+        lastIndex = index + rawMatch.length;
+        continue;
+      }
+
+      let href = candidate;
+
+      if (!/^https?:\/\//i.test(href)) {
+        // 明示的なスキームがない場合はwwwまたは既知TLDに限定します。
+        if (!/^www\./i.test(href)) {
+          const bareDomainMatch = href.match(/^([a-zA-Z0-9.-]+)\.([a-zA-Z]{2,63})(?::|\/|$)/);
+
+          if (!bareDomainMatch) {
+            linkedHtml += escapeHtml(rawMatch);
+            lastIndex = index + rawMatch.length;
+            continue;
+          }
+
+          const tld = bareDomainMatch[2].toLowerCase();
+          if (!CHAT_KNOWN_TLDS.has(tld)) {
+            linkedHtml += escapeHtml(rawMatch);
+            lastIndex = index + rawMatch.length;
+            continue;
+          }
+        }
+
         href = 'https://' + href;
       }
-      foundUrls.push(href);
-      return `<a href="${href}" target="_blank" rel="noopener noreferrer" style="color: #007bff; text-decoration: underline; word-break: break-all;">${match}</a>`;
-    });
 
-    let previewHtml = '';
-    if (foundUrls.length > 0) {
-      const targetUrl = foundUrls[0];
-      let domain = '';
       try {
-        const parsedObj = new URL(targetUrl);
-        domain = parsedObj.hostname;
-      } catch(e) {
-        domain = targetUrl;
+        const parsedUrl = new URL(href);
+
+        if (!/^https?:$/.test(parsedUrl.protocol)) {
+          linkedHtml += escapeHtml(rawMatch);
+        } else {
+          foundUrls.push(href);
+
+          linkedHtml +=
+            `<a href="${escapeUrlForHtml(href)}" target="_blank" ` +
+            `rel="noopener noreferrer" ` +
+            `style="color:#007bff;text-decoration:underline;word-break:break-all">` +
+            `${escapeHtml(rawMatch)}</a>`;
+        }
+      } catch (error) {
+        linkedHtml += escapeHtml(rawMatch);
       }
 
-      previewHtml = `
-        <a href="${targetUrl}" target="_blank" rel="noopener noreferrer" class="chat-link-preview" style="display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 8px 10px; background: #f1f3f5; border: 1px solid #e0e0e0; border-radius: 6px; text-decoration: none; color: inherit;">
-          <img src="https://www.google.com/s2/favicons?domain=${domain}&sz=32" alt="favicon" style="width: 16px; height: 16px; flex-shrink: 0;" onerror="this.style.display='none'">
-          <div style="overflow: hidden; min-width: 0;">
-            <div style="font-size: 0.8rem; color: #555; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${domain}</div>
-            <div style="font-size: 0.85rem; font-weight: bold; color: #007bff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${targetUrl}</div>
-          </div>
-        </a>
-      `;
+      lastIndex = index + rawMatch.length;
+    }
+
+    linkedHtml += escapeHtml(sourceText.slice(lastIndex));
+
+    let previewHtml = '';
+
+    if (foundUrls.length > 0) {
+      const targetUrl = foundUrls[0];
+
+      try {
+        const parsedUrl = new URL(targetUrl);
+        const domain = escapeUrlForHtml(parsedUrl.hostname);
+        const escapedTargetUrl = escapeUrlForHtml(targetUrl);
+
+        previewHtml = `
+          <a href="${escapedTargetUrl}"
+             target="_blank"
+             rel="noopener noreferrer"
+             class="chat-link-preview"
+             style="display:flex;align-items:center;gap:10px;margin-top:8px;padding:8px 10px;background:#f8f9fa;border-radius:8px;text-decoration:none;">
+            <img src="https://www.google.com/s2/favicons?domain=${domain}&sz=32"
+                 alt=""
+                 style="width:16px;height:16px;flex-shrink:0"
+                 onerror="this.style.display='none'">
+            <div style="overflow:hidden;min-width:0;">
+              <div style="font-size:.8rem;color:#555;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                ${domain}
+              </div>
+              <div style="font-size:.85rem;font-weight:bold;color:#007bff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                ${escapedTargetUrl}
+              </div>
+            </div>
+          </a>
+        `;
+      } catch (error) {
+        previewHtml = '';
+      }
     }
 
     return `<div>${linkedHtml}</div>${previewHtml}`;
   }
 
-  function renderChatMessages(messages, scrollToBottom) {
-    if (!chatMessagesArea || !chatNameInput) return;
-    const currentName = chatNameInput.value.trim();
-    chatMessagesArea.innerHTML = '';
+  function renderChatMessages(messages) {
+  if (!chatMessagesArea || !chatNameInput) return;
 
-    if (messages.length === 0) {
-      chatMessagesArea.innerHTML = '<div style="text-align: center; color: #888; margin-top: 20px;">まだメッセージはありません。最初のメッセージを送ろう！</div>';
-      return;
+  const previousScrollTop = chatMessagesArea.scrollTop;
+  const currentName = chatNameInput.value.trim();
+  chatMessagesArea.innerHTML = '';
+
+  if (messages.length === 0) {
+    chatMessagesArea.innerHTML =
+      '<div style="text-align: center; color: #888; margin-top: 20px;">まだメッセージはありません。最初のメッセージを送ろう！</div>';
+    updateChatScrollButton();
+    return;
+  }
+
+  messages.forEach(msg => {
+    const item = document.createElement('div');
+    item.className = 'chat-message-item';
+
+    if (currentName && msg.name === currentName) {
+      item.classList.add('my-message');
     }
 
-    messages.forEach(msg => {
-      const item = document.createElement('div');
-      item.className = 'chat-message-item';
-      if (currentName && msg.name === currentName) {
-        item.classList.add('my-message');
-      }
+    const header = document.createElement('div');
+    header.className = 'chat-msg-header';
 
-      const header = document.createElement('div');
-      header.className = 'chat-msg-header';
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'chat-msg-name';
+    nameSpan.textContent = msg.name || '名無し';
 
-      const nameSpan = document.createElement('span');
-      nameSpan.className = 'chat-msg-name';
-      nameSpan.textContent = msg.name || '名無し';
-
-      const timeSpan = document.createElement('span');
-      if (msg.created_at) {
-        const d = new Date(msg.created_at);
-        timeSpan.textContent = `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
-      }
-
-      header.appendChild(nameSpan);
-      header.appendChild(timeSpan);
-
-      const body = document.createElement('div');
-      body.className = 'chat-msg-body';
-      body.innerHTML = parseMessageBodyWithLinks(msg.message || '');
-
-      item.appendChild(header);
-      item.appendChild(body);
-      chatMessagesArea.appendChild(item);
-    });
-
-    if (scrollToBottom) {
-      chatMessagesArea.scrollTop = chatMessagesArea.scrollHeight;
+    const timeSpan = document.createElement('span');
+    if (msg.created_at) {
+      const d = new Date(msg.created_at);
+      timeSpan.textContent =
+        `${d.getMonth() + 1}/${d.getDate()} ` +
+        `${String(d.getHours()).padStart(2, '0')}:` +
+        `${String(d.getMinutes()).padStart(2, '0')}`;
     }
+
+    header.appendChild(nameSpan);
+    header.appendChild(timeSpan);
+
+    const body = document.createElement('div');
+    body.className = 'chat-msg-body';
+    body.innerHTML = parseMessageBodyWithLinks(msg.message || '');
+
+    item.appendChild(header);
+    item.appendChild(body);
+    chatMessagesArea.appendChild(item);
+  });
+
+  chatMessagesArea.scrollTop = previousScrollTop;
+  updateChatScrollButton();
+}
   }
 
   let isChatBanned = false;
@@ -1174,7 +1406,7 @@ document.addEventListener('DOMContentLoaded', function() {
   function openChatModal() {
     if (chatModalOverlay) chatModalOverlay.style.display = 'flex';
     updateChatPermissionUI();
-    loadChatMessages(true);
+    loadChatMessages(false);
     syncCacheToLatest();
     if (!chatInterval) {
       chatInterval = setInterval(() => loadChatMessages(false), 5000);
@@ -1240,7 +1472,7 @@ document.addEventListener('DOMContentLoaded', function() {
       });
 
       chatTextInput.value = '';
-      await loadChatMessages(true);
+      await loadChatMessages(false);
       syncCacheToLatest();
     } catch (err) {
       if (err && err.message && (err.message.includes('制限') || err.message.includes('ログイン'))) {
