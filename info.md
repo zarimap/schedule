@@ -24,6 +24,6 @@
 
 ## credit
 
-| Created by Haruki Ohashi at 2026-10/16  
+｜Created by Haruki Ohashi at 2026-10/16  
 
-| This project is based on [Gfc-science-app](https://retro-tsuki.github.io/Gfc-science-app/) by Hisanori Kanaya
+｜This project remade of [Gfc-science-app](https://retro-tsuki.github.io/Gfc-science-app/) by Hisanori Kanaya
