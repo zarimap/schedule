@@ -342,38 +342,53 @@
         </main>
     </div>
 
-    <!-- 💬 チャットモーダル・ポップアップ -->
-    <div class="chat-modal-overlay" id="chatModalOverlay">
-        <div class="chat-popup-container">
-            <div class="chat-header">
-                <h3>💬 科学部 部内チャット</h3>
-                <button class="chat-close-btn" id="closeChatBtn">&times;</button>
+  <!-- 💬 チャットモーダル・ポップアップ -->
+<div class="chat-modal-overlay" id="chatModalOverlay">
+    <div class="chat-popup-container">
+        <div class="chat-header">
+            <h3>💬 科学部 部内チャット</h3>
+            <button class="chat-close-btn" id="closeChatBtn" type="button">&times;</button>
+        </div>
+
+        <div class="chat-messages-area" id="chatMessagesArea">
+            <div style="text-align: center; color: #888; margin-top: 20px;">
+                メッセージを読み込み中…
             </div>
-          <div class="chat-messages-area" id="chatMessagesArea">
-    <div style="text-align: center; color: #888; margin-top: 20px;">メッセージを読み込み中…</div>
-</div>
+        </div>
 
-<button
-    type="button"
-    class="chat-scroll-bottom-btn"
-    id="chatScrollBottomBtn"
-    aria-label="最新メッセージへ移動"
-    title="最新メッセージへ移動"
-    hidden
->
-    ↓ 最新へ
-</button>
+        <button
+            type="button"
+            class="chat-scroll-bottom-btn"
+            id="chatScrollBottomBtn"
+            aria-label="最新メッセージへ移動"
+            title="最新メッセージへ移動"
+            hidden
+        >
+            ↓ 最新へ
+        </button>
 
-<div class="chat-input-area">
-    <div class="chat-input-row">
-        <input type="text" id="chatNameInput" class="chat-name-input" placeholder="名前（例: 太郎）">
+        <div class="chat-input-area">
+            <div class="chat-input-row">
+                <input
+                    type="text"
+                    id="chatNameInput"
+                    class="chat-name-input"
+                    placeholder="名前（例: 太郎）"
+                >
+            </div>
+            <div class="chat-input-row">
+                <textarea
+                    id="chatTextInput"
+                    class="chat-text-input"
+                    placeholder="メッセージを入力... (Shift+Enterで改行)"
+                ></textarea>
+                <button type="button" class="chat-send-btn" id="chatSendBtn">
+                    送信
+                </button>
+            </div>
+        </div>
     </div>
-    <div class="chat-input-row">
-        <textarea id="chatTextInput" class="chat-text-input" placeholder="メッセージを入力... (Shift+Enterで改行)"></textarea>
-        <button class="chat-send-btn" id="chatSendBtn">送信</button>
-    </div>
 </div>
-
     <!-- 🔔 新着メンション通知ポップアップ -->
     <div class="modal-overlay" id="mentionModal">
         <div class="modal-content" style="text-align: center; max-width: 400px;">
@@ -430,10 +445,12 @@
         <button type="button" class="absent-context-item" id="quickAbsentBtn">🙅‍♀️ 欠席</button>
     </div>
 
-    <!-- 外部JS読み込み -->
-    <script src="filter.js"></script>
-    <script src="stopwatch.js"></script>
-    <script src="todo.js"></script>
-    <script src="script.js?v=9"></script>
+   <link rel="stylesheet" href="style.css?v=8">
+
+<!-- ファイル末尾 -->
+<script src="filter.js"></script>
+<script src="stopwatch.js"></script>
+<script src="todo.js"></script>
+<script src="script.js?v=10"></script>
 </body>
 </html>
