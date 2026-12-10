@@ -905,6 +905,7 @@ document.addEventListener('DOMContentLoaded', function() {
   const closeChatBtn = document.getElementById('closeChatBtn');
   const chatModalOverlay = document.getElementById('chatModalOverlay');
   const chatMessagesArea = document.getElementById('chatMessagesArea');
+  const chatScrollBottomBtn = document.getElementById('chatScrollBottomBtn');
   const chatNameInput = document.getElementById('chatNameInput');
   const chatTextInput = document.getElementById('chatTextInput');
   const chatSendBtn = document.getElementById('chatSendBtn');
@@ -915,9 +916,42 @@ document.addEventListener('DOMContentLoaded', function() {
   const openChatFromMentionBtn = document.getElementById('openChatFromMentionBtn');
   const mentionPopupText = document.getElementById('mentionPopupText');
 
+  function updateChatScrollButton() {
+  if (!chatMessagesArea || !chatScrollBottomBtn) return;
+
+  const distanceFromBottom =
+    chatMessagesArea.scrollHeight -
+    chatMessagesArea.clientHeight -
+    chatMessagesArea.scrollTop;
+
+  const hasScrollableContent =
+    chatMessagesArea.scrollHeight > chatMessagesArea.clientHeight + 1;
+
+  chatScrollBottomBtn.hidden =
+    !hasScrollableContent || distanceFromBottom <= 40;
+}
+
+if (chatMessagesArea) {
+  chatMessagesArea.addEventListener('scroll', updateChatScrollButton);
+}
+
+if (chatScrollBottomBtn && chatMessagesArea) {
+  chatScrollBottomBtn.addEventListener('click', () => {
+    chatMessagesArea.scrollTo({
+      top: chatMessagesArea.scrollHeight,
+      behavior: 'smooth'
+    });
+  });
+}
+
   let chatInterval = null;
   let hasCheckedMention = false;
 
+  // チャット機能初期化の末尾付近
+  if (chatScrollBottomBtn) {
+  chatScrollBottomBtn.hidden = true;
+  }
+  
   const savedName = localStorage.getItem('science_club_chat_name');
   if (savedName && chatNameInput) {
     chatNameInput.value = savedName;
@@ -1025,7 +1059,7 @@ document.addEventListener('DOMContentLoaded', function() {
       try {
         const parsed = JSON.parse(cachedChat);
         const validMessages = parsed.filter(msg => msg && msg.message && typeof msg.message === 'string' && msg.message.trim() !== '');
-        renderChatMessages(validMessages, scrollToBottom);
+        renderChatMessages(validMessages);
       } catch (e) {
         console.warn("チャットキャッシュパースエラー:", e);
       }
@@ -1036,12 +1070,92 @@ document.addEventListener('DOMContentLoaded', function() {
       if (Array.isArray(rawData)) {
         const messages = rawData.filter(msg => msg && msg.message && typeof msg.message === 'string' && msg.message.trim() !== '');
         localStorage.setItem(CHAT_CACHE_KEY, JSON.stringify(messages));
-        renderChatMessages(messages, scrollToBottom);
+        renderChatMessages(messages);
       }
     } catch (err) {
       console.warn("チャット読み込み失敗:", err);
     }
   }
+  function updateChatScrollButton() {
+  if (!chatMessagesArea || !chatScrollBottomBtn) return;
+
+  const distanceFromBottom =
+    chatMessagesArea.scrollHeight -
+    chatMessagesArea.clientHeight -
+    chatMessagesArea.scrollTop;
+
+  const hasScrollableContent =
+    chatMessagesArea.scrollHeight > chatMessagesArea.clientHeight + 1;
+
+  chatScrollBottomBtn.hidden =
+    !hasScrollableContent || distanceFromBottom <= 40;
+}
+
+if (chatMessagesArea) {
+  chatMessagesArea.addEventListener('scroll', updateChatScrollButton);
+}
+
+if (chatScrollBottomBtn && chatMessagesArea) {
+  chatScrollBottomBtn.addEventListener('click', () => {
+    chatMessagesArea.scrollTo({
+      top: chatMessagesArea.scrollHeight,
+      behavior: 'smooth'
+    });
+  });
+}
+  function renderChatMessages(messages) {
+  if (!chatMessagesArea || !chatNameInput) return;
+
+  const previousScrollTop = chatMessagesArea.scrollTop;
+  const currentName = chatNameInput.value.trim();
+  chatMessagesArea.innerHTML = '';
+
+  if (messages.length === 0) {
+    chatMessagesArea.innerHTML =
+      '<div style="text-align: center; color: #888; margin-top: 20px;">まだメッセージはありません。最初のメッセージを送ろう！</div>';
+    updateChatScrollButton();
+    return;
+  }
+
+  messages.forEach(msg => {
+    const item = document.createElement('div');
+    item.className = 'chat-message-item';
+
+    if (currentName && msg.name === currentName) {
+      item.classList.add('my-message');
+    }
+
+    const header = document.createElement('div');
+    header.className = 'chat-msg-header';
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'chat-msg-name';
+    nameSpan.textContent = msg.name || '名無し';
+
+    const timeSpan = document.createElement('span');
+    if (msg.created_at) {
+      const d = new Date(msg.created_at);
+      timeSpan.textContent =
+        `${d.getMonth() + 1}/${d.getDate()} ` +
+        `${String(d.getHours()).padStart(2, '0')}:` +
+        `${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+
+    header.appendChild(nameSpan);
+    header.appendChild(timeSpan);
+
+    const body = document.createElement('div');
+    body.className = 'chat-msg-body';
+    body.innerHTML = parseMessageBodyWithLinks(msg.message || '');
+
+    item.appendChild(header);
+    item.appendChild(body);
+    chatMessagesArea.appendChild(item);
+  });
+
+  chatMessagesArea.scrollTop = previousScrollTop;
+  updateChatScrollButton();
+}
 
   // 🔗 メッセージ内のURLリンク化＆プレビュー生成
   function parseMessageBodyWithLinks(text) {
@@ -1194,51 +1308,59 @@ document.addEventListener('DOMContentLoaded', function() {
     return `<div>${linkedHtml}</div>${previewHtml}`;
   }
 
-  function renderChatMessages(messages, scrollToBottom) {
-    if (!chatMessagesArea || !chatNameInput) return;
-    const currentName = chatNameInput.value.trim();
-    chatMessagesArea.innerHTML = '';
+  function renderChatMessages(messages) {
+  if (!chatMessagesArea || !chatNameInput) return;
 
-    if (messages.length === 0) {
-      chatMessagesArea.innerHTML = '<div style="text-align: center; color: #888; margin-top: 20px;">まだメッセージはありません。最初のメッセージを送ろう！</div>';
-      return;
+  const previousScrollTop = chatMessagesArea.scrollTop;
+  const currentName = chatNameInput.value.trim();
+  chatMessagesArea.innerHTML = '';
+
+  if (messages.length === 0) {
+    chatMessagesArea.innerHTML =
+      '<div style="text-align: center; color: #888; margin-top: 20px;">まだメッセージはありません。最初のメッセージを送ろう！</div>';
+    updateChatScrollButton();
+    return;
+  }
+
+  messages.forEach(msg => {
+    const item = document.createElement('div');
+    item.className = 'chat-message-item';
+
+    if (currentName && msg.name === currentName) {
+      item.classList.add('my-message');
     }
 
-    messages.forEach(msg => {
-      const item = document.createElement('div');
-      item.className = 'chat-message-item';
-      if (currentName && msg.name === currentName) {
-        item.classList.add('my-message');
-      }
+    const header = document.createElement('div');
+    header.className = 'chat-msg-header';
 
-      const header = document.createElement('div');
-      header.className = 'chat-msg-header';
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'chat-msg-name';
+    nameSpan.textContent = msg.name || '名無し';
 
-      const nameSpan = document.createElement('span');
-      nameSpan.className = 'chat-msg-name';
-      nameSpan.textContent = msg.name || '名無し';
-
-      const timeSpan = document.createElement('span');
-      if (msg.created_at) {
-        const d = new Date(msg.created_at);
-        timeSpan.textContent = `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
-      }
-
-      header.appendChild(nameSpan);
-      header.appendChild(timeSpan);
-
-      const body = document.createElement('div');
-      body.className = 'chat-msg-body';
-      body.innerHTML = parseMessageBodyWithLinks(msg.message || '');
-
-      item.appendChild(header);
-      item.appendChild(body);
-      chatMessagesArea.appendChild(item);
-    });
-
-    if (scrollToBottom) {
-      chatMessagesArea.scrollTop = chatMessagesArea.scrollHeight;
+    const timeSpan = document.createElement('span');
+    if (msg.created_at) {
+      const d = new Date(msg.created_at);
+      timeSpan.textContent =
+        `${d.getMonth() + 1}/${d.getDate()} ` +
+        `${String(d.getHours()).padStart(2, '0')}:` +
+        `${String(d.getMinutes()).padStart(2, '0')}`;
     }
+
+    header.appendChild(nameSpan);
+    header.appendChild(timeSpan);
+
+    const body = document.createElement('div');
+    body.className = 'chat-msg-body';
+    body.innerHTML = parseMessageBodyWithLinks(msg.message || '');
+
+    item.appendChild(header);
+    item.appendChild(body);
+    chatMessagesArea.appendChild(item);
+  });
+
+  chatMessagesArea.scrollTop = previousScrollTop;
+  updateChatScrollButton();
+}
   }
 
   let isChatBanned = false;
@@ -1284,7 +1406,7 @@ document.addEventListener('DOMContentLoaded', function() {
   function openChatModal() {
     if (chatModalOverlay) chatModalOverlay.style.display = 'flex';
     updateChatPermissionUI();
-    loadChatMessages(true);
+    loadChatMessages(false);
     syncCacheToLatest();
     if (!chatInterval) {
       chatInterval = setInterval(() => loadChatMessages(false), 5000);
@@ -1350,7 +1472,7 @@ document.addEventListener('DOMContentLoaded', function() {
       });
 
       chatTextInput.value = '';
-      await loadChatMessages(true);
+      await loadChatMessages(false);
       syncCacheToLatest();
     } catch (err) {
       if (err && err.message && (err.message.includes('制限') || err.message.includes('ログイン'))) {
