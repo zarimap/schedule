@@ -900,7 +900,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 
-  // --- チャット機能関連のロジック ---
+    // --- チャット機能関連のロジック ---
   const openChatBtn = document.getElementById('openChatBtn');
   const closeChatBtn = document.getElementById('closeChatBtn');
   const chatModalOverlay = document.getElementById('chatModalOverlay');
@@ -910,295 +910,49 @@ document.addEventListener('DOMContentLoaded', function() {
   const chatTextInput = document.getElementById('chatTextInput');
   const chatSendBtn = document.getElementById('chatSendBtn');
 
-  // 🔔 メンションポップアップ関連の要素
   const mentionModal = document.getElementById('mentionModal');
   const closeMentionModal = document.getElementById('closeMentionModal');
   const openChatFromMentionBtn = document.getElementById('openChatFromMentionBtn');
   const mentionPopupText = document.getElementById('mentionPopupText');
 
-  function updateChatScrollButton() {
-  if (!chatMessagesArea || !chatScrollBottomBtn) return;
-
-  const distanceFromBottom =
-    chatMessagesArea.scrollHeight -
-    chatMessagesArea.clientHeight -
-    chatMessagesArea.scrollTop;
-
-  const hasScrollableContent =
-    chatMessagesArea.scrollHeight > chatMessagesArea.clientHeight + 1;
-
-  chatScrollBottomBtn.hidden =
-    !hasScrollableContent || distanceFromBottom <= 40;
-}
-
-if (chatMessagesArea) {
-  chatMessagesArea.addEventListener('scroll', updateChatScrollButton);
-}
-
-if (chatScrollBottomBtn && chatMessagesArea) {
-  chatScrollBottomBtn.addEventListener('click', () => {
-    chatMessagesArea.scrollTo({
-      top: chatMessagesArea.scrollHeight,
-      behavior: 'smooth'
-    });
-  });
-}
-
   let chatInterval = null;
   let hasCheckedMention = false;
+  let chatHasUnreadMessages = false;
+  let chatHasCompletedInitialLoad = false;
+  const renderedChatMessageIds = new Set();
+  let isChatBanned = false;
 
-  // チャット機能初期化の末尾付近
-  if (chatScrollBottomBtn) {
-  chatScrollBottomBtn.hidden = true;
-  }
-  
   const savedName = localStorage.getItem('science_club_chat_name');
   if (savedName && chatNameInput) {
     chatNameInput.value = savedName;
   }
 
-  // 🔔 新着メンション（個人 ＆ @all）のチェック処理
-  async function checkNewMentionsOnStartup() {
-    if (hasCheckedMention || !chatNameInput) return;
-    const myName = (chatNameInput.value || localStorage.getItem('science_club_chat_name') || '').trim();
-    if (!myName) return;
-
-    try {
-      const rawData = await fetchGasApi({ url: `${GAS_WEB_APP_URL}?action=getChat` });
-      if (!Array.isArray(rawData) || rawData.length === 0) return;
-
-      const validMessages = rawData.filter(msg => msg && msg.message && typeof msg.message === 'string' && msg.message.trim() !== '');
-      if (validMessages.length === 0) return;
-
-      const cachedChat = localStorage.getItem(CHAT_CACHE_KEY);
-      let lastReadDate = new Date(0);
-
-      if (cachedChat) {
-        try {
-          const parsedCache = JSON.parse(cachedChat);
-          if (parsedCache.length > 0) {
-            const lastCachedMsg = parsedCache[parsedCache.length - 1];
-            if (lastCachedMsg && lastCachedMsg.created_at) {
-              lastReadDate = new Date(lastCachedMsg.created_at);
-            }
-          }
-        } catch (e) {
-          console.warn("キャッシュ解析エラー:", e);
-        }
-      } else {
-        localStorage.setItem(CHAT_CACHE_KEY, JSON.stringify(validMessages));
-        return;
-      }
-
-      const escapedName = escapeRegExp(myName);
-      const myNameRegex = new RegExp(`@${escapedName}(\\s|$)`);
-      const allMentionRegex = /@all(\s|$)/i;
-
-      const unreadMentions = validMessages.filter(msg => {
-        if (!msg.created_at) return false;
-        const msgDate = new Date(msg.created_at);
-        const isNew = msgDate > lastReadDate;
-        const isOther = (msg.name !== myName);
-        
-        const hasMyMention = myNameRegex.test(msg.message);
-        const hasAllMention = allMentionRegex.test(msg.message);
-
-        return isNew && isOther && (hasMyMention || hasAllMention);
-      });
-
-      if (unreadMentions.length > 0 && mentionModal && mentionPopupText) {
-        hasCheckedMention = true;
-        const latest = unreadMentions[unreadMentions.length - 1];
-        const isAll = allMentionRegex.test(latest.message);
-        
-        const labelText = isAll ? '全員からのメンション (@all)' : 'あなた宛てのメンション';
-        mentionPopupText.innerHTML = `<strong>${escapeHtml(latest.name)}</strong>さんからの${labelText}:<br>「${escapeHtml(latest.message)}」`;
-        mentionModal.style.display = 'flex';
-      }
-    } catch (err) {
-      console.warn("メンションチェック失敗:", err);
-    }
-  }
-
-  setTimeout(checkNewMentionsOnStartup, 1000);
-
-  function closeMentionPopup() {
-    if (mentionModal) mentionModal.style.display = 'none';
-    syncCacheToLatest();
-  }
-
-  async function syncCacheToLatest() {
-    try {
-      const rawData = await fetchGasApi({ url: `${GAS_WEB_APP_URL}?action=getChat` });
-      if (Array.isArray(rawData)) {
-        const validMessages = rawData.filter(msg => msg && msg.message && typeof msg.message === 'string' && msg.message.trim() !== '');
-        localStorage.setItem(CHAT_CACHE_KEY, JSON.stringify(validMessages));
-      }
-    } catch (e) {
-      console.warn("キャッシュ同期失敗:", e);
-    }
-  }
-
-  if (closeMentionModal) closeMentionModal.addEventListener('click', closeMentionPopup);
-  if (mentionModal) {
-    mentionModal.addEventListener('click', (e) => {
-      if (e.target === mentionModal) closeMentionPopup();
-    });
-  }
-
-  if (openChatFromMentionBtn) {
-    openChatFromMentionBtn.addEventListener('click', () => {
-      closeMentionPopup();
-      openChatModal();
-    });
-  }
-
-  async function loadChatMessages(scrollToBottom = false) {
-    const cachedChat = localStorage.getItem(CHAT_CACHE_KEY);
-    if (cachedChat) {
-      try {
-        const parsed = JSON.parse(cachedChat);
-        const validMessages = parsed.filter(msg => msg && msg.message && typeof msg.message === 'string' && msg.message.trim() !== '');
-        renderChatMessages(validMessages);
-      } catch (e) {
-        console.warn("チャットキャッシュパースエラー:", e);
-      }
-    }
-
-    try {
-      const rawData = await fetchGasApi({ url: `${GAS_WEB_APP_URL}?action=getChat` });
-      if (Array.isArray(rawData)) {
-        const messages = rawData.filter(msg => msg && msg.message && typeof msg.message === 'string' && msg.message.trim() !== '');
-        localStorage.setItem(CHAT_CACHE_KEY, JSON.stringify(messages));
-        renderChatMessages(messages);
-      }
-    } catch (err) {
-      console.warn("チャット読み込み失敗:", err);
-    }
-  }
-  function updateChatScrollButton() {
-  if (!chatMessagesArea || !chatScrollBottomBtn) return;
-
-  const distanceFromBottom =
-    chatMessagesArea.scrollHeight -
-    chatMessagesArea.clientHeight -
-    chatMessagesArea.scrollTop;
-
-  const hasScrollableContent =
-    chatMessagesArea.scrollHeight > chatMessagesArea.clientHeight + 1;
-
-  chatScrollBottomBtn.hidden =
-    !hasScrollableContent || distanceFromBottom <= 40;
-}
-
-if (chatMessagesArea) {
-  chatMessagesArea.addEventListener('scroll', updateChatScrollButton);
-}
-
-if (chatScrollBottomBtn && chatMessagesArea) {
-  chatScrollBottomBtn.addEventListener('click', () => {
-    chatMessagesArea.scrollTo({
-      top: chatMessagesArea.scrollHeight,
-      behavior: 'smooth'
-    });
-  });
-}
-  function renderChatMessages(messages) {
-  if (!chatMessagesArea || !chatNameInput) return;
-
-  const previousScrollTop = chatMessagesArea.scrollTop;
-  const currentName = chatNameInput.value.trim();
-  chatMessagesArea.innerHTML = '';
-
-  if (messages.length === 0) {
-    chatMessagesArea.innerHTML =
-      '<div style="text-align: center; color: #888; margin-top: 20px;">まだメッセージはありません。最初のメッセージを送ろう！</div>';
-    updateChatScrollButton();
-    return;
-  }
-
-  messages.forEach(msg => {
-    const item = document.createElement('div');
-    item.className = 'chat-message-item';
-
-    if (currentName && msg.name === currentName) {
-      item.classList.add('my-message');
-    }
-
-    const header = document.createElement('div');
-    header.className = 'chat-msg-header';
-
-    const nameSpan = document.createElement('span');
-    nameSpan.className = 'chat-msg-name';
-    nameSpan.textContent = msg.name || '名無し';
-
-    const timeSpan = document.createElement('span');
-    if (msg.created_at) {
-      const d = new Date(msg.created_at);
-      timeSpan.textContent =
-        `${d.getMonth() + 1}/${d.getDate()} ` +
-        `${String(d.getHours()).padStart(2, '0')}:` +
-        `${String(d.getMinutes()).padStart(2, '0')}`;
-    }
-
-    header.appendChild(nameSpan);
-    header.appendChild(timeSpan);
-
-    const body = document.createElement('div');
-    body.className = 'chat-msg-body';
-    body.innerHTML = parseMessageBodyWithLinks(msg.message || '');
-
-    item.appendChild(header);
-    item.appendChild(body);
-    chatMessagesArea.appendChild(item);
-  });
-
-  chatMessagesArea.scrollTop = previousScrollTop;
-  updateChatScrollButton();
-}
-
-  // 🔗 メッセージ内のURLリンク化＆プレビュー生成
-  function parseMessageBodyWithLinks(text) {
-  // 一般的な拡張子。○○.js、○○.wavなどの誤検出を防止します。
-  const CHAT_FILE_EXTENSIONS = new Set([
-    'js', 'wav', 'mp3', 'm4a', 'ogg', 'pdf',
-    'png', 'jpg', 'jpeg', 'gif', 'css', 'html',
-    'htm', 'md', 'txt', 'json', 'xml', 'zip'
-  ]);
-
-  // 明示的でないドメイン候補には既知のTLDを使用します。
-  const CHAT_KNOWN_TLDS = new Set([
-    'com', 'net', 'org', 'jp', 'co', 'ac', 'go',
-    'edu', 'io', 'dev', 'app', 'info', 'biz', 'tv',
-    'me', 'ne', 'or', 'gov'
-  ]);
-
   function escapeUrlForHtml(value) {
     return escapeHtml(String(value));
   }
 
-  function normalizeUrlCandidate(match) {
-    // 文末の句読点や閉じ括弧を除外します。
+  function normalizeChatUrlCandidate(match) {
     return match.replace(/[.,!?;:)\]}>、。！？]+$/u, '');
-  }
-
-  function isFileNameOnlyCandidate(candidate) {
-    const match = candidate.match(/^([^\s/:]+)\.([a-zA-Z0-9]+)$/);
-    if (!match) return false;
-    return CHAT_FILE_EXTENSIONS.has(match[2].toLowerCase());
-  }
-
-  function isNumericCandidate(candidate) {
-    // 3.14、1.2、127.0.0.1などを除外します。
-    return /^\d+(?:\.\d+)+(?:[/:]|$)/.test(candidate);
   }
 
   function parseMessageBodyWithLinks(text) {
     const sourceText = String(text || '');
+    const safeText = escapeHtml(sourceText);
 
-    // URL、wwwドメイン、またはドメイン形式のみを抽出します。
     const urlRegex =
       /(https?:\/\/[^\s]+|www\.[^\s]+|(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}(?::\d{1,5})?(?:\/[^\s]*)?)/g;
+
+    const fileExtensions = new Set([
+      'js', 'wav', 'mp3', 'm4a', 'ogg', 'pdf',
+      'png', 'jpg', 'jpeg', 'gif', 'css', 'html',
+      'htm', 'md', 'txt', 'json', 'xml', 'zip'
+    ]);
+
+    const knownTlds = new Set([
+      'com', 'net', 'org', 'jp', 'co', 'ac', 'go',
+      'edu', 'io', 'dev', 'app', 'info', 'biz', 'tv',
+      'me', 'ne', 'or', 'gov'
+    ]);
 
     let lastIndex = 0;
     let linkedHtml = '';
@@ -1206,7 +960,7 @@ if (chatScrollBottomBtn && chatMessagesArea) {
 
     for (const matchResult of sourceText.matchAll(urlRegex)) {
       const rawMatch = matchResult[0];
-      const candidate = normalizeUrlCandidate(rawMatch);
+      const candidate = normalizeChatUrlCandidate(rawMatch);
       const index = matchResult.index ?? 0;
 
       linkedHtml += escapeHtml(sourceText.slice(lastIndex, index));
@@ -1217,7 +971,16 @@ if (chatScrollBottomBtn && chatMessagesArea) {
         continue;
       }
 
-      if (isNumericCandidate(candidate) || isFileNameOnlyCandidate(candidate)) {
+      const fileNameMatch =
+        candidate.match(/^([^\s/:]+)\.([a-zA-Z0-9]+)$/);
+
+      if (
+        /^\d+(?:\.\d+)+(?:[/:]|$)/.test(candidate) ||
+        (
+          fileNameMatch &&
+          fileExtensions.has(fileNameMatch[2].toLowerCase())
+        )
+      ) {
         linkedHtml += escapeHtml(rawMatch);
         lastIndex = index + rawMatch.length;
         continue;
@@ -1226,18 +989,18 @@ if (chatScrollBottomBtn && chatMessagesArea) {
       let href = candidate;
 
       if (!/^https?:\/\//i.test(href)) {
-        // 明示的なスキームがない場合はwwwまたは既知TLDに限定します。
         if (!/^www\./i.test(href)) {
-          const bareDomainMatch = href.match(/^([a-zA-Z0-9.-]+)\.([a-zA-Z]{2,63})(?::|\/|$)/);
+          const domainMatch =
+            href.match(/^([a-zA-Z0-9.-]+)\.([a-zA-Z]{2,63})(?::|\/|$)/);
 
-          if (!bareDomainMatch) {
+          if (!domainMatch) {
             linkedHtml += escapeHtml(rawMatch);
             lastIndex = index + rawMatch.length;
             continue;
           }
 
-          const tld = bareDomainMatch[2].toLowerCase();
-          if (!CHAT_KNOWN_TLDS.has(tld)) {
+          const tld = domainMatch[2].toLowerCase();
+          if (!knownTlds.has(tld)) {
             linkedHtml += escapeHtml(rawMatch);
             lastIndex = index + rawMatch.length;
             continue;
@@ -1281,15 +1044,19 @@ if (chatScrollBottomBtn && chatMessagesArea) {
         const escapedTargetUrl = escapeUrlForHtml(targetUrl);
 
         previewHtml = `
-          <a href="${escapedTargetUrl}"
-             target="_blank"
-             rel="noopener noreferrer"
-             class="chat-link-preview"
-             style="display:flex;align-items:center;gap:10px;margin-top:8px;padding:8px 10px;background:#f8f9fa;border-radius:8px;text-decoration:none;">
-            <img src="https://www.google.com/s2/favicons?domain=${domain}&sz=32"
-                 alt=""
-                 style="width:16px;height:16px;flex-shrink:0"
-                 onerror="this.style.display='none'">
+          <a
+            href="${escapedTargetUrl}"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="chat-link-preview"
+            style="display:flex;align-items:center;gap:10px;margin-top:8px;padding:8px 10px;background:#f8f9fa;border-radius:8px;text-decoration:none;"
+          >
+            <img
+              src="https://www.google.com/s2/favicons?domain=${domain}&sz=32"
+              alt=""
+              style="width:16px;height:16px;flex-shrink:0"
+              onerror="this.style.display='none'"
+            >
             <div style="overflow:hidden;min-width:0;">
               <div style="font-size:.8rem;color:#555;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
                 ${domain}
@@ -1308,78 +1075,498 @@ if (chatScrollBottomBtn && chatMessagesArea) {
     return `<div>${linkedHtml}</div>${previewHtml}`;
   }
 
-  function renderChatMessages(messages) {
-  if (!chatMessagesArea || !chatNameInput) return;
+  function getChatMessageId(message) {
+    if (!message) return '';
+    return String(message.id || message.created_at || message.message || '');
+  }
 
-  const previousScrollTop = chatMessagesArea.scrollTop;
-  const currentName = chatNameInput.value.trim();
-  chatMessagesArea.innerHTML = '';
+  function updateChatScrollButton() {
+    if (!chatMessagesArea || !chatScrollBottomBtn) return;
 
-  if (messages.length === 0) {
-    chatMessagesArea.innerHTML =
-      '<div style="text-align: center; color: #888; margin-top: 20px;">まだメッセージはありません。最初のメッセージを送ろう！</div>';
+    const distanceFromBottom =
+      chatMessagesArea.scrollHeight -
+      chatMessagesArea.clientHeight -
+      chatMessagesArea.scrollTop;
+
+    if (distanceFromBottom <= 40) {
+      chatHasUnreadMessages = false;
+    }
+
+    chatScrollBottomBtn.hidden =
+      !chatHasUnreadMessages ||
+      chatMessagesArea.scrollHeight <= chatMessagesArea.clientHeight;
+  }
+
+  if (chatMessagesArea) {
+    chatMessagesArea.addEventListener('scroll', updateChatScrollButton);
+  }
+
+  if (chatScrollBottomBtn && chatMessagesArea) {
+    chatScrollBottomBtn.addEventListener('click', () => {
+      chatMessagesArea.scrollTo({
+        top: chatMessagesArea.scrollHeight,
+        behavior: 'smooth'
+      });
+
+      chatHasUnreadMessages = false;
+      updateChatScrollButton();
+    });
+  }
+
+  function renderChatMessages(messages, scrollToBottom = false) {
+    if (!chatMessagesArea || !chatNameInput) return;
+
+    const previousScrollTop = chatMessagesArea.scrollTop;
+    const currentName = chatNameInput.value.trim();
+
+    chatMessagesArea.innerHTML = '';
+
+    if (!Array.isArray(messages) || messages.length === 0) {
+      chatMessagesArea.innerHTML =
+        '<div style="text-align: center; color: #888; margin-top: 20px;">まだメッセージはありません。最初のメッセージを送ろう！</div>';
+      updateChatScrollButton();
+      return;
+    }
+
+    messages.forEach(msg => {
+      const item = document.createElement('div');
+      item.className = 'chat-message-item';
+
+      if (currentName && msg.name === currentName) {
+        item.classList.add('my-message');
+      }
+
+      const header = document.createElement('div');
+      header.className = 'chat-msg-header';
+
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'chat-msg-name';
+      nameSpan.textContent = msg.name || '名無し';
+
+      const timeSpan = document.createElement('span');
+      if (msg.created_at) {
+        const d = new Date(msg.created_at);
+        timeSpan.textContent =
+          `${d.getMonth() + 1}/${d.getDate()} ` +
+          `${String(d.getHours()).padStart(2, '0')}:` +
+          `${String(d.getMinutes()).padStart(2, '0')}`;
+      }
+
+      header.appendChild(nameSpan);
+      header.appendChild(timeSpan);
+
+      const body = document.createElement('div');
+      body.className = 'chat-msg-body';
+      body.innerHTML = parseMessageBodyWithLinks(msg.message || '');
+
+      item.appendChild(header);
+      item.appendChild(body);
+      chatMessagesArea.appendChild(item);
+    });
+
+    if (scrollToBottom) {
+      chatMessagesArea.scrollTop = chatMessagesArea.scrollHeight;
+    } else {
+      chatMessagesArea.scrollTop = previousScrollTop;
+    }
+
     updateChatScrollButton();
-    return;
   }
 
-  messages.forEach(msg => {
-    const item = document.createElement('div');
-    item.className = 'chat-message-item';
+  async function loadChatMessages(scrollToBottom = false) {
+    const cachedChat = localStorage.getItem(CHAT_CACHE_KEY);
 
-    if (currentName && msg.name === currentName) {
-      item.classList.add('my-message');
+    if (cachedChat) {
+      try {
+        const parsed = JSON.parse(cachedChat);
+        const validMessages = parsed.filter(msg =>
+          msg &&
+          msg.message &&
+          typeof msg.message === 'string' &&
+          msg.message.trim() !== ''
+        );
+
+        renderChatMessages(validMessages, scrollToBottom);
+      } catch (error) {
+        console.warn('チャットキャッシュパースエラー:', error);
+      }
     }
 
-    const header = document.createElement('div');
-    header.className = 'chat-msg-header';
+    try {
+      const rawData = await fetchGasApi({
+        url: `${GAS_WEB_APP_URL}?action=getChat`
+      });
 
-    const nameSpan = document.createElement('span');
-    nameSpan.className = 'chat-msg-name';
-    nameSpan.textContent = msg.name || '名無し';
+      if (Array.isArray(rawData)) {
+        const messages = rawData.filter(msg =>
+          msg &&
+          msg.message &&
+          typeof msg.message === 'string' &&
+          msg.message.trim() !== ''
+        );
 
-    const timeSpan = document.createElement('span');
-    if (msg.created_at) {
-      const d = new Date(msg.created_at);
-      timeSpan.textContent =
-        `${d.getMonth() + 1}/${d.getDate()} ` +
-        `${String(d.getHours()).padStart(2, '0')}:` +
-        `${String(d.getMinutes()).padStart(2, '0')}`;
+        if (chatHasCompletedInitialLoad && !scrollToBottom) {
+          const hasNewMessage = messages.some(msg =>
+            !renderedChatMessageIds.has(getChatMessageId(msg))
+          );
+
+          if (hasNewMessage) {
+            chatHasUnreadMessages = true;
+          }
+        }
+
+        renderedChatMessageIds.clear();
+        messages.forEach(msg => {
+          renderedChatMessageIds.add(getChatMessageId(msg));
+        });
+
+        localStorage.setItem(CHAT_CACHE_KEY, JSON.stringify(messages));
+        renderChatMessages(messages, scrollToBottom);
+
+        chatHasCompletedInitialLoad = true;
+      }
+    } catch (error) {
+      console.warn('チャット読み込み失敗:', error);
     }
-
-    header.appendChild(nameSpan);
-    header.appendChild(timeSpan);
-
-    const body = document.createElement('div');
-    body.className = 'chat-msg-body';
-    body.innerHTML = parseMessageBodyWithLinks(msg.message || '');
-
-    item.appendChild(header);
-    item.appendChild(body);
-    chatMessagesArea.appendChild(item);
-  });
-
-  chatMessagesArea.scrollTop = previousScrollTop;
-  updateChatScrollButton();
-}
   }
 
-  let isChatBanned = false;
+  async function checkNewMentionsOnStartup() {
+    if (hasCheckedMention || !chatNameInput) return;
+
+    const myName =
+      (
+        chatNameInput.value ||
+        localStorage.getItem('science_club_chat_name') ||
+        ''
+      ).trim();
+
+    if (!myName) return;
+
+    try {
+      const rawData = await fetchGasApi({
+        url: `${GAS_WEB_APP_URL}?action=getChat`
+      });
+
+      if (!Array.isArray(rawData) || rawData.length === 0) return;
+
+      const validMessages = rawData.filter(msg =>
+        msg &&
+        msg.message &&
+        typeof msg.message === 'string' &&
+        msg.message.trim() !== ''
+      );
+
+      if (validMessages.length === 0) return;
+
+      const cachedChat = localStorage.getItem(CHAT_CACHE_KEY);
+      let lastReadDate = new Date(0);
+
+      if (cachedChat) {
+        try {
+          const parsedCache = JSON.parse(cachedChat);
+
+          if (parsedCache.length > 0) {
+            const lastCachedMsg = parsedCache[parsedCache.length - 1];
+
+            if (lastCachedMsg && lastCachedMsg.created_at) {
+              lastReadDate = new Date(lastCachedMsg.created_at);
+            }
+          }
+        } catch (error) {
+          console.warn('キャッシュ解析エラー:', error);
+        }
+      } else {
+        localStorage.setItem(
+          CHAT_CACHE_KEY,
+          JSON.stringify(validMessages)
+        );
+        return;
+      }
+
+      const escapedName = escapeRegExp(myName);
+      const myNameRegex = new RegExp(`@${escapedName}(\\s|$)`);
+      const allMentionRegex = /@all(\s|$)/i;
+
+      const unreadMentions = validMessages.filter(msg => {
+        if (!msg.created_at) return false;
+
+        const msgDate = new Date(msg.created_at);
+        const isNew = msgDate > lastReadDate;
+        const isOther = msg.name !== myName;
+        const hasMyMention = myNameRegex.test(msg.message);
+        const hasAllMention = allMentionRegex.test(msg.message);
+
+        return isNew && isOther && (hasMyMention || hasAllMention);
+      });
+
+      if (
+        unreadMentions.length > 0 &&
+        mentionModal &&
+        mentionPopupText
+      ) {
+        hasCheckedMention = true;
+
+        const latest = unreadMentions[unreadMentions.length - 1];
+        const isAll = allMentionRegex.test(latest.message);
+
+        const labelText = isAll
+          ? '全員からのメンション (@all)'
+          : 'あなた宛てのメンション';
+
+        mentionPopupText.innerHTML =
+          `<strong>${escapeHtml(latest.name)}</strong>さんからの` +
+          `${labelText}:<br>「${escapeHtml(latest.message)}」`;
+
+        mentionModal.style.display = 'flex';
+      }
+    } catch (error) {
+      console.warn('メンションチェック失敗:', error);
+    }
+  }
+
+  setTimeout(checkNewMentionsOnStartup, 1000);
+
+  function closeMentionPopup() {
+    if (mentionModal) {
+      mentionModal.style.display = 'none';
+    }
+    syncCacheToLatest();
+  }
+
+  async function syncCacheToLatest() {
+    try {
+      const rawData = await fetchGasApi({
+        url: `${GAS_WEB_APP_URL}?action=getChat`
+      });
+
+      if (Array.isArray(rawData)) {
+        const validMessages = rawData.filter(msg =>
+          msg &&
+          msg.message &&
+          typeof msg.message === 'string' &&
+          msg.message.trim() !== ''
+        );
+
+        localStorage.setItem(
+          CHAT_CACHE_KEY,
+          JSON.stringify(validMessages)
+        );
+      }
+    } catch (error) {
+      console.warn('キャッシュ同期失敗:', error);
+    }
+  }
+
+  if (closeMentionModal) {
+    closeMentionModal.addEventListener('click', closeMentionPopup);
+  }
+
+  if (mentionModal) {
+    mentionModal.addEventListener('click', event => {
+      if (event.target === mentionModal) {
+        closeMentionPopup();
+      }
+    });
+  }
+
+  if (openChatFromMentionBtn) {
+    openChatFromMentionBtn.addEventListener('click', () => {
+      closeMentionPopup();
+      openChatModal();
+    });
+  }
 
   async function updateChatPermissionUI() {
     const session = getAuthSession();
+
     if (!session) {
       isChatBanned = true;
+
       if (chatTextInput) {
         chatTextInput.disabled = true;
         chatTextInput.value = '';
-        chatTextInput.placeholder = 'チャットを投稿するにはログインが必要です（閲覧のみ可能）';
+        chatTextInput.placeholder =
+          'チャットを投稿するにはログインが必要です（閲覧のみ可能）';
       }
-      if (chatSendBtn) chatSendBtn.disabled = true;
+
+      if (chatSendBtn) {
+        chatSendBtn.disabled = true;
+      }
+
       return;
     }
 
     try {
-      const res = await fetchGasApi({
+      const response = await fetchGasApi({
+        url:
+          `${GAS_WEB_APP_URL}?action=checkUserBanStatus&email=` +
+          `${encodeURIComponent(session.email)}`
+      });
+
+      if (response && response.is_banned !== 'n') {
+        isChatBanned = true;
+
+        if (chatTextInput) {
+          chatTextInput.disabled = true;
+          chatTextInput.value = '';
+          chatTextInput.placeholder =
+            'このアカウントはチャットへの投稿が制限されています';
+        }
+
+        if (chatSendBtn) {
+          chatSendBtn.disabled = true;
+        }
+      } else {
+        isChatBanned = false;
+
+        if (chatTextInput) {
+          chatTextInput.disabled = false;
+          chatTextInput.placeholder =
+            'メッセージを入力... (Shift+Enterで改行)';
+        }
+
+        if (chatSendBtn) {
+          chatSendBtn.disabled = false;
+        }
+      }
+    } catch (error) {
+      console.warn('BANステータス確認エラー:', error);
+    }
+  }
+
+  function openChatModal() {
+    if (chatModalOverlay) {
+      chatModalOverlay.style.display = 'flex';
+    }
+
+    updateChatPermissionUI();
+    loadChatMessages(false);
+
+    syncCacheToLatest();
+
+    if (!chatInterval) {
+      chatInterval = setInterval(
+        () => loadChatMessages(false),
+        5000
+      );
+    }
+  }
+
+  if (openChatBtn) {
+    openChatBtn.addEventListener('click', openChatModal);
+  }
+
+  function closeChatModal() {
+    if (chatModalOverlay) {
+      chatModalOverlay.style.display = 'none';
+    }
+
+    syncCacheToLatest();
+
+    if (chatInterval) {
+      clearInterval(chatInterval);
+      chatInterval = null;
+    }
+  }
+
+  if (closeChatBtn) {
+    closeChatBtn.addEventListener('click', closeChatModal);
+  }
+
+  if (chatModalOverlay) {
+    chatModalOverlay.addEventListener('click', event => {
+      if (event.target === chatModalOverlay) {
+        closeChatModal();
+      }
+    });
+  }
+
+  async function sendChatMessage() {
+    if (!chatNameInput || !chatTextInput || !chatSendBtn) return;
+
+    const session = getAuthSession();
+
+    if (!session) {
+      alert('チャットを投稿するにはログインが必要です。');
+      return;
+    }
+
+    if (isChatBanned) {
+      alert('このアカウントはチャットへの投稿が制限されています。');
+      return;
+    }
+
+    const name = chatNameInput.value.trim() || '名無し';
+    let message = chatTextInput.value.trim();
+
+    if (!message) return;
+
+    if (typeof filterChatText === 'function') {
+      message = filterChatText(message);
+    }
+
+    localStorage.setItem('science_club_chat_name', name);
+
+    if (
+      'Notification' in window &&
+      Notification.permission === 'granted'
+    ) {
+      registerPushSubscription(false);
+    }
+
+    chatTextInput.disabled = true;
+    chatSendBtn.disabled = true;
+
+    try {
+      await fetchGasApi({
+        method: 'POST',
+        body: {
+          action: 'insertChat',
+          name: name,
+          message: message,
+          email: session.email,
+          password: session.password
+        }
+      });
+
+      chatTextInput.value = '';
+      await loadChatMessages(true);
+      syncCacheToLatest();
+    } catch (error) {
+      if (
+        error &&
+        error.message &&
+        (
+          error.message.includes('制限') ||
+          error.message.includes('ログイン')
+        )
+      ) {
+        isChatBanned = true;
+        chatTextInput.placeholder = error.message;
+      } else {
+        alert('メッセージの送信に失敗しました');
+      }
+    } finally {
+      if (!isChatBanned) {
+        chatTextInput.disabled = false;
+        chatSendBtn.disabled = false;
+        chatTextInput.focus();
+      }
+    }
+  }
+
+  if (chatSendBtn) {
+    chatSendBtn.addEventListener('click', sendChatMessage);
+  }
+
+  if (chatTextInput) {
+    chatTextInput.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.shiftKey) {
+        event.preventDefault();
+        sendChatMessage();
+      }
+    });
+  }    const res = await fetchGasApi({
         url: `${GAS_WEB_APP_URL}?action=checkUserBanStatus&email=${encodeURIComponent(session.email)}`
       });
       if (res && res.is_banned !== 'n') {
