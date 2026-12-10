@@ -1334,7 +1334,28 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   async function syncCacheToLatest() {
-    try {
+  try {
+    const rawData = await fetchGasApi({
+      url: `${GAS_WEB_APP_URL}?action=getChat`
+    });
+
+    if (Array.isArray(rawData)) {
+      const validMessages = rawData.filter(msg =>
+        msg &&
+        msg.message &&
+        typeof msg.message === 'string' &&
+        msg.message.trim() !== ''
+      );
+
+      localStorage.setItem(
+        CHAT_CACHE_KEY,
+        JSON.stringify(validMessages)
+      );
+    }
+  } catch (error) {
+    console.warn('キャットキャッシュ同期失敗:', error);
+  }
+}
       
     if (!session) {
       isChatBanned = true;
@@ -1487,7 +1508,7 @@ document.addEventListener('DOMContentLoaded', function() {
       });
 
       chatTextInput.value = '';
-      await loadChatMessages(true);
+      await loadChatMessages(false);
       syncCacheToLatest();
     } catch (error) {
       if (
@@ -1523,128 +1544,6 @@ document.addEventListener('DOMContentLoaded', function() {
         sendChatMessage();
       }
     });
-  }    const res = await fetchGasApi({
-        url: `${GAS_WEB_APP_URL}?action=checkUserBanStatus&email=${encodeURIComponent(session.email)}`
-      });
-      if (res && res.is_banned !== 'n') {
-        isChatBanned = true;
-        if (chatTextInput) {
-          chatTextInput.disabled = true;
-          chatTextInput.value = '';
-          chatTextInput.placeholder = 'このアカウントはチャットへの投稿が制限されています';
-        }
-        if (chatSendBtn) chatSendBtn.disabled = true;
-      } else {
-        isChatBanned = false;
-        if (chatTextInput) {
-          chatTextInput.disabled = false;
-          chatTextInput.placeholder = 'メッセージを入力... (Shift+Enterで改行)';
-        }
-        if (chatSendBtn) chatSendBtn.disabled = false;
-      }
-    } catch (e) {
-      console.warn('BANステータス確認エラー:', e);
-    }
-  }
-
-  function openChatModal() {
-    if (chatModalOverlay) chatModalOverlay.style.display = 'flex';
-    updateChatPermissionUI();
-    loadChatMessages(false);
-    syncCacheToLatest();
-    if (!chatInterval) {
-      chatInterval = setInterval(() => loadChatMessages(false), 5000);
-    }
-  }
-
-  if (openChatBtn) openChatBtn.addEventListener('click', openChatModal);
-
-  function closeChatModal() {
-    if (chatModalOverlay) chatModalOverlay.style.display = 'none';
-    syncCacheToLatest();
-    if (chatInterval) {
-      clearInterval(chatInterval);
-      chatInterval = null;
-    }
-  }
-
-  if (closeChatBtn) closeChatBtn.addEventListener('click', closeChatModal);
-  if (chatModalOverlay) {
-    chatModalOverlay.addEventListener('click', (e) => {
-      if (e.target === chatModalOverlay) closeChatModal();
-    });
-  }
-
-  async function sendChatMessage() {
-    if (!chatNameInput || !chatTextInput || !chatSendBtn) return;
-    const session = getAuthSession();
-    if (!session) {
-      alert('チャットを投稿するにはログインが必要です。');
-      return;
-    }
-    if (isChatBanned) {
-      alert('このアカウントはチャットへの投稿が制限されています。');
-      return;
-    }
-
-    const name = chatNameInput.value.trim() || '名無し';
-    let message = chatTextInput.value.trim();
-
-    if (!message) return;
-
-    if (typeof filterChatText === 'function') {
-      message = filterChatText(message);
-    }
-
-    localStorage.setItem('science_club_chat_name', name);
-    if ('Notification' in window && Notification.permission === 'granted') {
-      registerPushSubscription(false);
-    }
-    chatTextInput.disabled = true;
-    chatSendBtn.disabled = true;
-
-    try {
-      await fetchGasApi({
-        method: 'POST',
-        body: {
-          action: 'insertChat',
-          name: name,
-          message: message,
-          email: session.email,
-          password: session.password
-        }
-      });
-
-      chatTextInput.value = '';
-      await loadChatMessages(false);
-      syncCacheToLatest();
-    } catch (err) {
-      if (err && err.message && (err.message.includes('制限') || err.message.includes('ログイン'))) {
-        isChatBanned = true;
-        chatTextInput.placeholder = err.message;
-      } else {
-        alert('メッセージの送信に失敗しました');
-      }
-    } finally {
-      if (!isChatBanned) {
-        chatTextInput.disabled = false;
-        chatSendBtn.disabled = false;
-        chatTextInput.focus();
-      }
-    }
-  }
-
-  if (chatSendBtn) chatSendBtn.addEventListener('click', sendChatMessage);
-
-  if (chatTextInput) {
-    chatTextInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault();
-        sendChatMessage();
-      }
-    });
-  }
-
   // --- モーダル関連の処理 ---
   const openHelpBtn = document.getElementById('openHelpBtn');
   const closeHelpBtn = document.getElementById('closeHelpBtn');
