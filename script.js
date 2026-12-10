@@ -1333,30 +1333,32 @@ document.addEventListener('DOMContentLoaded', function() {
     syncCacheToLatest();
   }
 
-  async function syncCacheToLatest() {
-  try {
-    const rawData = await fetchGasApi({
-      url: `${GAS_WEB_APP_URL}?action=getChat`
-    });
+   async function syncCacheToLatest() {
+    try {
+      const rawData = await fetchGasApi({
+        url: `${GAS_WEB_APP_URL}?action=getChat`
+      });
 
-    if (Array.isArray(rawData)) {
-      const validMessages = rawData.filter(msg =>
-        msg &&
-        msg.message &&
-        typeof msg.message === 'string' &&
-        msg.message.trim() !== ''
-      );
+      if (Array.isArray(rawData)) {
+        const validMessages = rawData.filter(msg =>
+          msg &&
+          typeof msg.message === 'string' &&
+          msg.message.trim() !== ''
+        );
 
-      localStorage.setItem(
-        CHAT_CACHE_KEY,
-        JSON.stringify(validMessages)
-      );
+        localStorage.setItem(
+          CHAT_CACHE_KEY,
+          JSON.stringify(validMessages)
+        );
+      }
+    } catch (error) {
+      console.warn('チャットキャッシュ同期失敗:', error);
     }
-  } catch (error) {
-    console.warn('キャットキャッシュ同期失敗:', error);
   }
-}
-      
+
+  async function updateChatPermissionUI() {
+    const session = getAuthSession();
+
     if (!session) {
       isChatBanned = true;
 
@@ -1378,7 +1380,7 @@ document.addEventListener('DOMContentLoaded', function() {
       const response = await fetchGasApi({
         url:
           `${GAS_WEB_APP_URL}?action=checkUserBanStatus&email=` +
-          `${encodeURIComponent(session.email)}`
+          encodeURIComponent(session.email)
       });
 
       if (response && response.is_banned !== 'n') {
@@ -1419,7 +1421,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
     updateChatPermissionUI();
     loadChatMessages(false);
-
     syncCacheToLatest();
 
     if (!chatInterval) {
@@ -1508,8 +1509,10 @@ document.addEventListener('DOMContentLoaded', function() {
       });
 
       chatTextInput.value = '';
+
+      // 送信後も自動では移動せず、スクロールボタンで最新位置へ移動する
       await loadChatMessages(false);
-      syncCacheToLatest();
+      await syncCacheToLatest();
     } catch (error) {
       if (
         error &&
@@ -1544,6 +1547,7 @@ document.addEventListener('DOMContentLoaded', function() {
         sendChatMessage();
       }
     });
+  }
   // --- モーダル関連の処理 ---
   const openHelpBtn = document.getElementById('openHelpBtn');
   const closeHelpBtn = document.getElementById('closeHelpBtn');
