@@ -254,19 +254,77 @@ margin-top: 10px;
 }
 button.submit-btn:active { background-color: #0056b3; }
 .header-container {
-display: flex;
-justify-content: space-between;
-align-items: center;
-flex-wrap: wrap;
-gap: 10px;
-margin-bottom: 10px;
+    display: grid;
+    grid-template-columns: minmax(220px, 1fr) auto;
+    align-items: center;
+    gap: 10px 12px;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    margin-bottom: 10px;
 }
-h1 { margin: 0; font-size: 1.5rem; }
+
+.header-container h1 {
+    min-width: 0;
+    margin: 0;
+    font-size: 1.5rem;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
 .header-buttons {
-display: flex;
-gap: 8px;
-align-items: center;
-flex-wrap: wrap;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 8px;
+    min-width: 0;
+}
+
+.help-btn,
+.schedule-btn,
+.annual-btn,
+.weekly-btn {
+    box-sizing: border-box;
+    white-space: nowrap;
+}
+
+/* タブレット以下では、タイトルとボタンを縦に分ける */
+@media (max-width: 760px) {
+    .header-container {
+        grid-template-columns: 1fr;
+    }
+
+    .header-container h1 {
+        font-size: 1.25rem;
+    }
+
+    .header-buttons {
+        width: 100%;
+        justify-content: flex-start;
+        overflow-x: auto;
+        padding-bottom: 4px;
+    }
+}
+
+/* スマートフォンではボタンを均等幅で並べる */
+@media (max-width: 520px) {
+    .header-buttons {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        overflow: visible;
+    }
+
+    .help-btn,
+    .schedule-btn,
+    .annual-btn,
+    .weekly-btn {
+        width: 100%;
+        min-width: 0;
+        padding: 8px 6px;
+        font-size: 12px;
+        white-space: normal;
+    }
 }
 .help-btn, .schedule-btn, .annual-btn, .weekly-btn {
 background-color: #6c757d;
