@@ -1332,7 +1332,19 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     syncCacheToLatest();
   }
+  
+  if(closeMentionModal) {
+     closeMentionModal.addEventListener('click',closeMentionPopup);
+   }
 
+  if(mentionModal) {
+    mentionModal.addEventListener('click',event => {
+      if(event.target === mentionModal) {
+        closeMentionPopup();
+      }
+    });
+  }
+  
    async function syncCacheToLatest() {
     try {
       const rawData = await fetchGasApi({
