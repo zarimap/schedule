@@ -1420,7 +1420,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     updateChatPermissionUI();
-    loadChatMessages(false);
+    loadChatMessages(true);
     syncCacheToLatest();
 
     if (!chatInterval) {
