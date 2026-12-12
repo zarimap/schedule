@@ -86,6 +86,7 @@ max-width: 900px;
 width: 100%;
 margin: 0 auto;
 padding: 20px 10px;
+box-sizing: border-box;
 }
 /* iframe全画面埋め込みスタイル */
 .full-iframe {
@@ -276,7 +277,7 @@ button.submit-btn:active { background-color: #0056b3; }
     display: flex;
     justify-content: flex-end;
     align-items: center;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     gap: 8px;
     min-width: 0;
 }
