@@ -1447,6 +1447,13 @@ document.addEventListener('DOMContentLoaded', function() {
     openChatBtn.addEventListener('click', openChatModal);
   }
 
+  if (openChatFromMentionBtn) {
+    openChatFromMentionBtn.addEventListener('click', () => {
+      closeMentionPopup();
+      openChatModal();
+    });
+  }
+  
   function closeChatModal() {
     if (chatModalOverlay) {
       chatModalOverlay.style.display = 'none';
