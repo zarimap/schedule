@@ -86,7 +86,6 @@ max-width: 900px;
 width: 100%;
 margin: 0 auto;
 padding: 20px 10px;
-box-sizing: border-box;
 }
 /* iframe全画面埋め込みスタイル */
 .full-iframe {
@@ -255,77 +254,19 @@ margin-top: 10px;
 }
 button.submit-btn:active { background-color: #0056b3; }
 .header-container {
-    display: grid;
-    grid-template-columns: minmax(220px, 1fr) auto;
-    align-items: center;
-    gap: 10px 12px;
-    width: 100%;
-    min-width: 0;
-    box-sizing: border-box;
-    margin-bottom: 10px;
+display: flex;
+justify-content: space-between;
+align-items: center;
+flex-wrap: wrap;
+gap: 10px;
+margin-bottom: 10px;
 }
-
-.header-container h1 {
-    min-width: 0;
-    margin: 0;
-    font-size: 1.5rem;
-    line-height: 1.25;
-    overflow-wrap: anywhere;
-}
-
+h1 { margin: 0; font-size: 1.5rem; }
 .header-buttons {
-    display: flex;
-    justify-content: flex-end;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-    min-width: 0;
-}
-
-.help-btn,
-.schedule-btn,
-.annual-btn,
-.weekly-btn {
-    box-sizing: border-box;
-    white-space: nowrap;
-}
-
-/* タブレット以下では、タイトルとボタンを縦に分ける */
-@media (max-width: 760px) {
-    .header-container {
-        grid-template-columns: 1fr;
-    }
-
-    .header-container h1 {
-        font-size: 1.25rem;
-    }
-
-    .header-buttons {
-        width: 100%;
-        justify-content: flex-start;
-        overflow-x: auto;
-        padding-bottom: 4px;
-    }
-}
-
-/* スマートフォンではボタンを均等幅で並べる */
-@media (max-width: 520px) {
-    .header-buttons {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        overflow: visible;
-    }
-
-    .help-btn,
-    .schedule-btn,
-    .annual-btn,
-    .weekly-btn {
-        width: 100%;
-        min-width: 0;
-        padding: 8px 6px;
-        font-size: 12px;
-        white-space: normal;
-    }
+display: flex;
+gap: 8px;
+align-items: center;
+flex-wrap: wrap;
 }
 .help-btn, .schedule-btn, .annual-btn, .weekly-btn {
 background-color: #6c757d;
@@ -550,34 +491,6 @@ background: #f8f9fa;
 display: flex;
 flex-direction: column;
 gap: 10px;
-}
-.chat-scroll-bottom-btn {
-    position: absolute;
-    right: 18px;
-    bottom: 112px;
-    z-index: 20;
-    height: 38px;
-    border: none;
-    border-radius: 19px;
-    padding: 0 14px;
-    background: #007bff;
-    color: #fff;
-    font-size: 13px;
-    font-weight: bold;
-    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
-    cursor: pointer;
-}
-
-.chat-scroll-bottom-btn:hover {
-    background: #0056b3;
-}
-
-.chat-scroll-bottom-btn:active {
-    background: #004494;
-}
-
-.chat-scroll-bottom-btn[hidden] {
-    display: none;
 }
 .chat-message-item {
 background: #fff;
